@@ -4,12 +4,16 @@ mod clipboard;
 mod commands;
 pub mod contract;
 mod import;
+mod phrases;
+mod quick;
 mod scan;
+mod shortcuts;
 mod storage;
 
 use notify_debouncer_mini::{new_debouncer, notify::RecursiveMode, DebounceEventResult};
 use std::time::Duration;
 use storage::{AppState, Library};
+use tauri_plugin_dialog::DialogExt;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -45,6 +49,21 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(shortcuts::handle)
+                .build(),
+        )
+        .on_window_event(|window, event| {
+            if let ("quick", tauri::WindowEvent::CloseRequested { api, .. }) =
+                (window.label(), event)
+            {
+                api.prevent_close();
+                if let Err(error) = window.hide() {
+                    eprintln!("隐藏快捷面板失败：{error}");
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::list_categories,
             commands::create_category,
@@ -62,9 +81,18 @@ fn main() {
             commands::update_settings,
             commands::save_float_position,
             commands::open_data_dir,
+            phrases::list_phrases,
+            phrases::upsert_phrase,
+            phrases::delete_phrase,
+            quick::search_memes,
+            quick::search_phrases,
+            quick::execute_quick_meme,
+            quick::execute_quick_phrase,
+            quick::hide_quick_window,
+            shortcuts::reload_global_shortcuts,
         ])
         .setup(|app| {
-            let (library, records) = Library::open(app.path().app_local_data_dir()?)?;
+            let (mut library, records) = Library::open(app.path().app_local_data_dir()?)?;
             let images = library.root.join("memes");
             app.asset_protocol_scope().allow_directory(&images, true)?;
             let float = app.get_webview_window("float").unwrap();
@@ -83,6 +111,14 @@ fn main() {
                         y.clamp(area.position.y, bottom),
                     ))?;
                 }
+            }
+            if let Err(error) =
+                library.apply_shortcuts(app.handle(), library.settings.clone(), false)
+            {
+                app.dialog()
+                    .message(error)
+                    .title("全局快捷键未启用")
+                    .show(|_| {});
             }
             app.manage(AppState::new(library));
             let handle = app.handle().clone();

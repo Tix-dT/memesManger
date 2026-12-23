@@ -192,7 +192,7 @@ impl Library {
                 .map(|meta| meta.indexed(&self.root))
                 .collect();
             match report == SyncReport::default() {
-                true => self.memes = memes,
+                true => self.set_memes(memes),
                 false => self.commit(memes)?,
             }
         }

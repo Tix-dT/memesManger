@@ -48,11 +48,12 @@ pub fn copy_meme_to_clipboard(
     state: State<AppState>,
     id: String,
 ) -> Result<(), String> {
+    let owner = window.hwnd().map_err(message)?;
     let mut library = state.lock().unwrap();
     let index = library.index(&id)?;
     let mut meme = library.memes[index].clone();
     {
-        let _clipboard = Clipboard::new_for(window.hwnd().map_err(message)?.0).map_err(message)?;
+        let _clipboard = Clipboard::new_for(owner.0).map_err(message)?;
         clipboard_win::empty().map_err(message)?;
         raw::set_file_list(&[&meme.file_path]).map_err(message)?;
     }

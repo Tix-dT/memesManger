@@ -36,6 +36,11 @@ export interface Phrase {
   updatedAt: string
 }
 
+export interface PhraseResult extends Phrase {
+  variantCount: number
+  preview: string
+}
+
 export interface Settings {
   quickHotkey: string
   clipboardHotkey: string
@@ -89,7 +94,7 @@ export interface ImportReport {
 type Command<Args, Result> = { args: Args; result: Result }
 type NoArgs = Record<string, never>
 type ById = { id: string }
-type Search = { query: string; limit: number }
+type Search = { query: string; limit?: number }
 type Execute = { id: string; instantSend: boolean }
 
 export interface Commands {
@@ -116,7 +121,7 @@ export interface Commands {
   upsert_phrase: Command<{ phrase: PhraseEdit }, Phrase>
   delete_phrase: Command<ById, void>
   search_memes: Command<Search, Meme[]>
-  search_phrases: Command<Search, Phrase[]>
+  search_phrases: Command<Search, PhraseResult[]>
   execute_quick_meme: Command<Execute, void>
   execute_quick_phrase: Command<Execute, void>
   reload_global_shortcuts: Command<NoArgs, void>

@@ -1,4 +1,6 @@
-use crate::contract::{AiMode, AiStatus, Category, ChatSendKey, Meme, MemeMeta, Phrase, Settings};
+use crate::contract::{
+    AiMode, AiStatus, Category, ChatSendKey, Meme, MemeMeta, Phrase, SearchIndex, Settings,
+};
 use chrono::Utc;
 use pinyin::ToPinyin;
 use serde::{de::DeserializeOwned, Serialize};
@@ -17,9 +19,18 @@ pub type AppState = Mutex<Library>;
 pub struct Library {
     pub root: PathBuf,
     pub settings: Settings,
+    pub shortcuts: Vec<tauri_plugin_global_shortcut::Shortcut>,
     pub categories: Vec<String>,
     pub memes: Vec<Meme>,
-    pub _phrases: Vec<Phrase>,
+    pub meme_order: Vec<usize>,
+    pub phrases: Vec<Phrase>,
+    pub phrase_order: Vec<usize>,
+}
+
+fn usage_order<T>(items: &[T], key: impl Fn(&T) -> (Option<&str>, u32, &str)) -> Vec<usize> {
+    let mut order: Vec<_> = (0..items.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(key(&items[i])));
+    order
 }
 
 pub fn message(error: impl std::fmt::Display) -> String {
@@ -84,11 +95,18 @@ impl Library {
             },
         };
         let records = load_json(&root.join("memes.json"), Vec::new())?;
+        let mut phrases = load_json(&root.join("phrases.json"), Vec::<Phrase>::new())?;
+        for phrase in &mut phrases {
+            phrase.reindex();
+        }
         let library = Self {
             settings,
+            shortcuts: Vec::new(),
             categories: Vec::new(),
             memes: Vec::new(),
-            _phrases: load_json(&root.join("phrases.json"), Vec::new())?,
+            meme_order: Vec::new(),
+            phrase_order: usage_order(&phrases, Phrase::rank),
+            phrases,
             root,
         };
         Ok((library, records))
@@ -103,7 +121,25 @@ impl Library {
     pub fn commit(&mut self, memes: Vec<Meme>) -> io::Result<()> {
         let records: Vec<_> = memes.iter().map(|meme| &meme.meta).collect();
         write_json(&self.root.join("memes.json"), &records)?;
+        self.set_memes(memes);
+        Ok(())
+    }
+
+    pub fn set_memes(&mut self, memes: Vec<Meme>) {
+        self.meme_order = usage_order(&memes, |meme| {
+            (
+                meme.meta.last_used_at.as_deref(),
+                meme.meta.use_count,
+                &meme.meta.created_at,
+            )
+        });
         self.memes = memes;
+    }
+
+    pub fn save_phrases(&mut self, phrases: Vec<Phrase>) -> io::Result<()> {
+        write_json(&self.root.join("phrases.json"), &phrases)?;
+        self.phrase_order = usage_order(&phrases, Phrase::rank);
+        self.phrases = phrases;
         Ok(())
     }
 
@@ -169,16 +205,32 @@ impl MemeMeta {
             .unwrap()
             .to_string_lossy()
             .into_owned();
-        let text = format!(
+        let search = SearchIndex::new(format!(
             "{} {} {} {} {} {}",
-            path.file_stem().unwrap().to_string_lossy(),
+            path.file_name().unwrap().to_string_lossy(),
             self.title,
             category,
             self.tags.join(" "),
             self.keywords.join(" "),
             self.description
-        )
-        .to_lowercase();
+        ));
+        Meme {
+            file_path: root
+                .join("memes")
+                .join(&category)
+                .join(path.file_name().unwrap())
+                .display()
+                .to_string(),
+            meta: self,
+            category,
+            search,
+        }
+    }
+}
+
+impl SearchIndex {
+    pub fn new(text: String) -> Self {
+        let text = text.to_lowercase();
         let mut pinyin = String::new();
         let mut initials = String::new();
         for ch in text.chars() {
@@ -193,18 +245,16 @@ impl MemeMeta {
                 }
             }
         }
-        Meme {
-            file_path: root
-                .join("memes")
-                .join(&category)
-                .join(path.file_name().unwrap())
-                .display()
-                .to_string(),
-            meta: self,
-            category,
+        Self {
             text,
             pinyin,
             initials,
         }
+    }
+
+    pub fn matches(&self, terms: &[&str]) -> bool {
+        terms.iter().all(|term| {
+            self.text.contains(term) || self.pinyin.contains(term) || self.initials.contains(term)
+        })
     }
 }

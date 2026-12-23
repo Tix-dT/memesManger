@@ -51,6 +51,12 @@ pub struct Meme {
     pub meta: MemeMeta,
     pub category: String,
     pub file_path: String,
+    #[serde(flatten)]
+    pub search: SearchIndex,
+}
+
+#[derive(Clone, Default, Serialize)]
+pub struct SearchIndex {
     pub pinyin: String,
     pub initials: String,
     #[serde(skip)]
@@ -63,11 +69,43 @@ pub struct Phrase {
     pub id: String,
     pub title: String,
     pub keywords: Vec<String>,
+    #[serde(deserialize_with = "variants")]
     pub variants: Vec<String>,
     pub use_count: u32,
     pub last_used_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(skip)]
+    pub search: SearchIndex,
+    #[serde(skip)]
+    pub last_variant: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct PhraseEdit {
+    pub id: Option<String>,
+    pub title: String,
+    pub keywords: Vec<String>,
+    #[serde(deserialize_with = "variants")]
+    pub variants: Vec<String>,
+}
+
+fn variants<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<String>, D::Error> {
+    let mut texts = Vec::<String>::deserialize(input)?;
+    texts.retain(|text| !text.trim().is_empty());
+    if texts.is_empty() {
+        return Err(serde::de::Error::custom("短语至少需要一条非空文案"));
+    }
+    Ok(texts)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhraseResult {
+    #[serde(flatten)]
+    pub phrase: Phrase,
+    pub variant_count: usize,
+    pub preview: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

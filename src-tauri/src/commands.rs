@@ -162,11 +162,7 @@ pub fn list_memes(state: State<AppState>, filter: Option<MemeFilter>) -> Vec<Mem
         .memes
         .iter()
         .filter(|meme| category.is_none_or(|name| &meme.category == name))
-        .filter(|meme| {
-            meme.text.contains(&query)
-                || meme.pinyin.contains(&query)
-                || meme.initials.contains(&query)
-        })
+        .filter(|meme| meme.search.matches(&[&query]))
         .cloned()
         .collect()
 }
@@ -232,7 +228,12 @@ pub fn update_settings(
         float_y: library.settings.float_y,
         ..settings
     };
-    library.save_settings(saved).map_err(message)?;
+    match saved.quick_hotkey != library.settings.quick_hotkey
+        || saved.clipboard_hotkey != library.settings.clipboard_hotkey
+    {
+        true => library.apply_shortcuts(&app, saved, true)?,
+        false => library.save_settings(saved).map_err(message)?,
+    }
     app.emit("settings:changed", &library.settings)
         .map_err(message)?;
     Ok(library.settings.clone())

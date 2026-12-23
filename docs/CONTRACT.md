@@ -1,6 +1,6 @@
 # 表情管家接口契约
 
-Step 2 已注册文件库与设置命令。Step 4、6 按下表接入快捷面板与 AI。前端查 [contract.ts](../src/types/contract.ts) 的 `Commands[K]['args']`、`Commands[K]['result']` 和 `Events[K]`。Rust 存储类型见 [contract.rs](../src-tauri/src/contract.rs)。
+Step 2、4 已注册文件库、设置、短语与快捷面板命令。Step 6 接入 AI。前端查 [contract.ts](../src/types/contract.ts) 的 `Commands[K]['args']`、`Commands[K]['result']` 和 `Events[K]`。Rust 存储类型见 [contract.rs](../src-tauri/src/contract.rs)。
 
 ## 存储与索引
 
@@ -30,7 +30,8 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | --- | --- |
 | MemeMeta | `id, relPath, sha256, title, tags, keywords, description, aiStatus, aiError, useCount, lastUsedAt, createdAt, updatedAt`。哈希为 64 位小写十六进制串。标题默认取去扩展名的文件名，描述默认空串。标签和关键词都是字符串数组，默认空数组。 |
 | AiStatus | `pending` 未识别、`running` 识别中、`done` 已完成、`failed` 失败。新建为 pending，只有失败时 `aiError` 为错误字符串，其他状态为 null。 |
-| Phrase | `id, title, keywords, variants, useCount, lastUsedAt, createdAt, updatedAt`。标题为字符串，关键词和候选文本为字符串数组。至少一条非空候选，每次执行随机取一条。 |
+| Phrase | `id, title, keywords, variants, useCount, lastUsedAt, createdAt, updatedAt`。标题为字符串，关键词和候选文本为字符串数组。忽略纯空白候选，至少保留一条。每条短语独立记录本次运行中上次复制的文案，有其他内容可选时排除同文候选再随机抽取。 |
+| PhraseResult | 在 `Phrase` 顶层增加 `variantCount: number` 和 `preview: string`，分别为候选条数和第一条文案，仅搜索返回。 |
 | MemeEdit | 必填 `id, category, title, tags, keywords, description`，整组替换可编辑字段。 |
 | PhraseEdit | 必填 `id, title, keywords, variants`，新增传 `id: null`，编辑传原 ID。 |
 | AiConnection | `aiBaseUrl, aiApiKey, aiModel` 三个字符串，可测试未保存的输入。 |
@@ -90,14 +91,16 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | list_phrases | — | Phrase[] |
 | upsert_phrase | `{ phrase: PhraseEdit }` | Phrase |
 | delete_phrase | `{ id: string }` | void |
-| search_memes | `{ query: string, limit: number }` | Meme[] |
-| search_phrases | `{ query: string, limit: number }` | Phrase[] |
+| search_memes | `{ query: string, limit?: number }` | Meme[] |
+| search_phrases | `{ query: string, limit?: number }` | PhraseResult[] |
 | execute_quick_meme | `{ id: string, instantSend: boolean }` | void |
 | execute_quick_phrase | `{ id: string, instantSend: boolean }` | void |
 | reload_global_shortcuts | — | void |
 | hide_quick_window | — | void |
 
-前端移除短语前缀和即时发送键后传 query，limit 为正整数。空查询按最近使用优先，再按使用次数与创建时间倒序。数字 1–9 对应当前结果前九项。执行时隐藏面板、恢复原窗口焦点并复制。autoPaste 或 instantSend 为真时等待 pasteDelayMs 再粘贴。仅 instantSend 为真时再等待 sendDelayMs，触发 chatSendKey。成功后计次一次并更新 lastUsedAt 和 updatedAt。重载快捷键读取已保存设置。
+- 启动时注册两组快捷键。`quickHotkey` 切换鼠标所在屏幕的置顶面板，打开时定向发送 `quick:open`，初始模式为 `meme`。`clipboardHotkey` 复用剪贴板导入与去重规则。`update_settings` 修改快捷键时立即生效，注册失败保留原组合和设置。`reload_global_shortcuts` 从当前库的 `settings.json` 重读两个快捷键。
+- 前端移除短语前缀和即时发送键后传 `query`，`limit` 为正整数，省略取 9 条。内存检索忽略大小写，按空白分词，每个词都应命中原文、全拼或首字母之一。表情检索文件名、标题、分类、标签、关键词和描述，短语检索标题、关键词及所有变体。空查询匹配全部。结果依次按最近使用、使用次数和创建时间倒序。
+- 前端用数字 1–9 选择当前结果前九项，Esc 或失焦调用 `hide_quick_window`。执行命令先复制原文件或 Unicode 文案，计次一次，更新 `lastUsedAt` 和 `updatedAt` 并原子保存，再隐藏面板让 Windows 恢复焦点。`autoPaste` 或 `instantSend` 为真时等待 `pasteDelayMs`，释放修饰键并模拟 Ctrl+V。仅 `instantSend` 为真时再等待 `sendDelayMs`，触发 `chatSendKey`。
 
 ### Step 6 · AI
 

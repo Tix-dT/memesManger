@@ -1,0 +1,92 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiStatus {
+    Pending,
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiMode {
+    Ask,
+    Auto,
+    Off,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatSendKey {
+    #[serde(rename = "Enter")]
+    Enter,
+    #[serde(rename = "Ctrl+Enter")]
+    CtrlEnter,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemeMeta {
+    pub id: String,
+    pub rel_path: String,
+    pub sha256: String,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub keywords: Vec<String>,
+    pub description: String,
+    pub ai_status: AiStatus,
+    pub ai_error: Option<String>,
+    pub use_count: u32,
+    pub last_used_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Meme {
+    #[serde(flatten)]
+    pub meta: MemeMeta,
+    pub category: String,
+    pub file_path: String,
+    pub pinyin: String,
+    pub initials: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Phrase {
+    pub id: String,
+    pub title: String,
+    pub keywords: Vec<String>,
+    pub variants: Vec<String>,
+    pub use_count: u32,
+    pub last_used_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub quick_hotkey: String,
+    pub clipboard_hotkey: String,
+    pub phrase_prefix: String,
+    pub instant_send_key: String,
+    pub chat_send_key: ChatSendKey,
+    pub auto_paste: bool,
+    pub paste_delay_ms: u32,
+    pub send_delay_ms: u32,
+    pub ai_mode: AiMode,
+    pub float_visible: bool,
+    pub float_x: Option<i32>,
+    pub float_y: Option<i32>,
+    pub autostart: bool,
+    pub data_dir: String,
+    pub ai_base_url: String,
+    pub ai_api_key: String,
+    pub ai_model: String,
+    pub ai_prompt: String,
+}

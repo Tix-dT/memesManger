@@ -1,0 +1,62 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "表情管家",
+  "version": "0.1.0",
+  "identifier": "com.memesmanager.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "表情管家",
+        "url": "index.html#main",
+        "width": 1080,
+        "height": 720,
+        "center": true,
+        "resizable": true
+      },
+      {
+        "label": "float",
+        "title": "悬浮窗",
+        "url": "index.html#float",
+        "width": 64,
+        "height": 64,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false
+      },
+      {
+        "label": "quick",
+        "title": "快捷候选",
+        "url": "index.html#quick",
+        "width": 680,
+        "height": 460,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
+      }
+    ],
+    "security": {
+      "capabilities": ["default"],
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPLOCALDATA/memes/**"]
+      }
+    }
+  },
+  "bundle": {
+    "icon": ["icons/icon.ico"]
+  }
+}

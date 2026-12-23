@@ -1,0 +1,127 @@
+export type AiStatus = 'pending' | 'running' | 'done' | 'failed'
+export type AiMode = 'ask' | 'auto' | 'off'
+export type ChatSendKey = 'Enter' | 'Ctrl+Enter'
+
+export interface MemeMeta {
+  id: string
+  relPath: string
+  sha256: string
+  title: string
+  tags: string[]
+  keywords: string[]
+  description: string
+  aiStatus: AiStatus
+  aiError: string | null
+  useCount: number
+  lastUsedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Meme extends MemeMeta {
+  category: string
+  filePath: string
+  pinyin: string
+  initials: string
+}
+
+export interface Phrase {
+  id: string
+  title: string
+  keywords: string[]
+  variants: string[]
+  useCount: number
+  lastUsedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Settings {
+  quickHotkey: string
+  clipboardHotkey: string
+  phrasePrefix: string
+  instantSendKey: string
+  chatSendKey: ChatSendKey
+  autoPaste: boolean
+  pasteDelayMs: number
+  sendDelayMs: number
+  aiMode: AiMode
+  floatVisible: boolean
+  floatX: number | null
+  floatY: number | null
+  autostart: boolean
+  dataDir: string
+  aiBaseUrl: string
+  aiApiKey: string
+  aiModel: string
+  aiPrompt: string
+}
+
+export type MemeEdit = Pick<Meme, 'id' | 'category' | 'title' | 'tags' | 'keywords' | 'description'>
+export type PhraseEdit = Pick<Phrase, 'title' | 'keywords' | 'variants'> & { id: string | null }
+export type AiConnection = Pick<Settings, 'aiBaseUrl' | 'aiApiKey' | 'aiModel'>
+
+export interface SyncReport {
+  added: number
+  updated: number
+  removed: number
+}
+
+export interface ImportReport {
+  imported: Meme[]
+  failed: { path: string; error: string }[]
+}
+
+type Command<Args, Result> = { args: Args; result: Result }
+type NoArgs = Record<string, never>
+type ById = { id: string }
+type Search = { query: string; limit: number }
+type Execute = { id: string; instantSend: boolean }
+
+export interface Commands {
+  // Step 2
+  list_categories: Command<NoArgs, string[]>
+  create_category: Command<{ name: string }, string>
+  rename_category: Command<{ oldName: string; newName: string }, void>
+  delete_category: Command<{ name: string }, void>
+  list_memes: Command<NoArgs, Meme[]>
+  rescan_library: Command<NoArgs, SyncReport>
+  import_meme_files: Command<{ paths: string[]; category: string }, ImportReport>
+  import_meme_url: Command<{ url: string; category: string }, Meme>
+  import_meme_from_clipboard: Command<{ category: string }, Meme>
+  update_meme: Command<{ meme: MemeEdit }, Meme>
+  delete_meme: Command<ById, void>
+  copy_meme_to_clipboard: Command<ById, void>
+  get_settings: Command<NoArgs, Settings>
+  update_settings: Command<{ settings: Settings }, Settings>
+  save_float_position: Command<{ x: number; y: number }, void>
+  open_data_dir: Command<NoArgs, void>
+
+  // Step 4
+  list_phrases: Command<NoArgs, Phrase[]>
+  upsert_phrase: Command<{ phrase: PhraseEdit }, Phrase>
+  delete_phrase: Command<ById, void>
+  search_memes: Command<Search, Meme[]>
+  search_phrases: Command<Search, Phrase[]>
+  execute_quick_meme: Command<Execute, void>
+  execute_quick_phrase: Command<Execute, void>
+  reload_global_shortcuts: Command<NoArgs, void>
+  hide_quick_window: Command<NoArgs, void>
+
+  // Step 6
+  classify_meme_with_ai: Command<ById, Meme>
+  test_ai_connection: Command<{ connection: AiConnection }, void>
+}
+
+export interface Events {
+  'meme:imported': Meme
+  'meme:updated': Meme
+  'meme:deleted': ById
+  'meme:ai-updated': Meme
+  'category:changed': string[]
+  'phrase:changed': Phrase[]
+  'library:synced': SyncReport
+  'settings:changed': Settings
+  'quick:open': { mode: 'meme' | 'phrase' }
+  'float:toggle': { visible: boolean }
+}

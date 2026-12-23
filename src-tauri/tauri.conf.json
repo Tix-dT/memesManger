@@ -52,7 +52,7 @@
       "capabilities": ["default"],
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPLOCALDATA/memes/**"]
+        "scope": []
       }
     }
   },

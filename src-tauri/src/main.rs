@@ -1,6 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clipboard;
+mod commands;
 pub mod contract;
+mod import;
+mod scan;
+mod storage;
+
+use notify_debouncer_mini::{new_debouncer, notify::RecursiveMode, DebounceEventResult};
+use std::time::Duration;
+use storage::{AppState, Library};
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -36,7 +45,72 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::list_categories,
+            commands::create_category,
+            commands::rename_category,
+            commands::delete_category,
+            commands::list_memes,
+            commands::rescan_library,
+            import::import_meme_files,
+            import::import_meme_url,
+            clipboard::import_meme_from_clipboard,
+            commands::update_meme,
+            commands::delete_meme,
+            clipboard::copy_meme_to_clipboard,
+            commands::get_settings,
+            commands::update_settings,
+            commands::save_float_position,
+            commands::open_data_dir,
+        ])
         .setup(|app| {
+            let (library, records) = Library::open(app.path().app_local_data_dir()?)?;
+            let images = library.root.join("memes");
+            app.asset_protocol_scope().allow_directory(&images, true)?;
+            let float = app.get_webview_window("float").unwrap();
+            if let (Some(x), Some(y)) = (library.settings.float_x, library.settings.float_y) {
+                let monitor = float
+                    .monitor_from_point(x.into(), y.into())?
+                    .or(float.primary_monitor()?);
+                if let Some(monitor) = monitor {
+                    let area = monitor.work_area();
+                    let size = float.outer_size()?;
+                    let right = area.position.x + area.size.width.saturating_sub(size.width) as i32;
+                    let bottom =
+                        area.position.y + area.size.height.saturating_sub(size.height) as i32;
+                    float.set_position(tauri::PhysicalPosition::new(
+                        x.clamp(area.position.x, right),
+                        y.clamp(area.position.y, bottom),
+                    ))?;
+                }
+            }
+            app.manage(AppState::new(library));
+            let handle = app.handle().clone();
+            let mut watcher = new_debouncer(
+                Duration::from_millis(500),
+                move |events: DebounceEventResult| {
+                    let batch = match events {
+                        Ok(batch) => batch,
+                        Err(error) => {
+                            eprintln!("监听表情目录失败：{error}");
+                            return;
+                        }
+                    };
+                    let state = handle.state::<AppState>();
+                    let mut library = state.lock().unwrap();
+                    if let Err(error) = library.rescan(&handle, Some(batch)) {
+                        eprintln!("同步表情目录失败：{error}");
+                    }
+                },
+            )?;
+            {
+                let state = app.state::<AppState>();
+                let mut library = state.lock().unwrap();
+                watcher.watcher().watch(&images, RecursiveMode::Recursive)?;
+                library.scan(records, None)?;
+            }
+            app.manage(watcher);
+
             let open = MenuItem::with_id(app, "open", "打开主界面", true, None::<&str>)?;
             let exit = MenuItem::with_id(app, "exit", "退出", true, None::<&str>)?;
             TrayIconBuilder::new()

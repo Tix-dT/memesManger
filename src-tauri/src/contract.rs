@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AiStatus {
     Pending,
@@ -9,7 +9,7 @@ pub enum AiStatus {
     Failed,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AiMode {
     Ask,
@@ -17,7 +17,7 @@ pub enum AiMode {
     Off,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ChatSendKey {
     #[serde(rename = "Enter")]
@@ -26,7 +26,7 @@ pub enum ChatSendKey {
     CtrlEnter,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemeMeta {
     pub id: String,
@@ -44,7 +44,7 @@ pub struct MemeMeta {
     pub updated_at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Meme {
     #[serde(flatten)]
@@ -53,9 +53,11 @@ pub struct Meme {
     pub file_path: String,
     pub pinyin: String,
     pub initials: String,
+    #[serde(skip)]
+    pub text: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Phrase {
     pub id: String,
@@ -68,7 +70,7 @@ pub struct Phrase {
     pub updated_at: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub quick_hotkey: String,
@@ -89,4 +91,52 @@ pub struct Settings {
     pub ai_api_key: String,
     pub ai_model: String,
     pub ai_prompt: String,
+}
+
+#[derive(Deserialize)]
+pub struct MemeFilter {
+    pub category: Option<String>,
+    pub query: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct MemeEdit {
+    pub id: String,
+    pub category: String,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub keywords: Vec<String>,
+    pub description: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Category {
+    pub name: String,
+    pub count: usize,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize)]
+pub struct SyncReport {
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+}
+
+#[derive(Serialize)]
+pub struct ImportedMeme {
+    #[serde(flatten)]
+    pub meme: Meme,
+    pub deduplicated: bool,
+}
+
+#[derive(Serialize)]
+pub struct ImportFailure {
+    pub path: String,
+    pub error: String,
+}
+
+#[derive(Default, Serialize)]
+pub struct ImportReport {
+    pub imported: Vec<ImportedMeme>,
+    pub failed: Vec<ImportFailure>,
 }

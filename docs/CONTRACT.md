@@ -1,6 +1,6 @@
 # 表情管家接口契约
 
-Step 1 固定数据和 IPC 格式。Step 2、4、6 按下表注册命令。前端查 [contract.ts](../src/types/contract.ts) 的 `Commands[K]['args']`、`Commands[K]['result']` 和 `Events[K]`。Rust 存储类型见 [contract.rs](../src-tauri/src/contract.rs)。
+Step 2 已注册文件库与设置命令。Step 4、6 按下表接入快捷面板与 AI。前端查 [contract.ts](../src/types/contract.ts) 的 `Commands[K]['args']`、`Commands[K]['result']` 和 `Events[K]`。Rust 存储类型见 [contract.rs](../src-tauri/src/contract.rs)。
 
 ## 存储与索引
 
@@ -14,13 +14,13 @@ Step 1 固定数据和 IPC 格式。Step 2、4、6 按下表注册命令。前�
 └── settings.json    Settings
 ```
 
-- 默认根目录为 Tauri `app_local_data_dir()`，即 `%LOCALAPPDATA%\com.memesmanager.desktop`。Step 2 由后端解析并返回绝对路径 `dataDir`。设置保存不搬迁库。
-- 文件系统决定表情是否存在及其分类。只读 `memes/<分类>/<原文件名>` 这一级图片，支持 JPG、JPEG、PNG、GIF，扩展名忽略大小写。分类是一级目录名 `category: string`，没有分类表或数字外键。启动时建立「未分类」，始终排第一，禁止改名或删除。
+- 默认根目录为 Tauri `app_local_data_dir()`，即 `%LOCALAPPDATA%\com.memesmanager.desktop`。启动时读取该目录的 `settings.json`，由其中的绝对路径 `dataDir` 选择当前库。自定义库首次沿用该配置，之后读写库内的 `settings.json`。设置保存不搬迁库。
+- 文件系统决定表情是否存在及其分类。只索引 `memes/<分类>/<原文件名>` 这一级图片，支持 JPG、JPEG、PNG、GIF、WebP，扩展名忽略大小写。直接放到 `memes/` 的图片会移入「未分类」。分类是一级目录名 `category: string`，没有分类表或数字外键。启动时建立「未分类」，始终排第一，禁止改名或删除。
 - 三个 JSON 文件均用 UTF-8。Rust 串行写入，在目标同目录写完整临时文件，刷新并关闭后原子 rename 替换目标。禁止先删旧文件。成功后再通知窗口。无数据库。
-- `relPath` 相对 `dataDir`，统一使用正斜线，如 `memes/开心/笑.gif`。本地导入复制原文件。手动改分类和 AI 分类都移动原文件，保留文件名。目标重名时报错，不覆盖。无可用文件名的 URL 或剪贴板图片按 UUID 和实际扩展名命名。
-- 启动与手动扫描按相对路径匹配。路径变化时，对未匹配项按 SHA-256 唯一配对并保留 ID。其余新增或移除。相同内容的多个文件各有一条记录。目录改名时同步更新其下所有相对路径。不存在的文件不靠 JSON 恢复。
+- `relPath` 相对 `dataDir`，统一使用正斜线，如 `memes/开心/笑.gif`。本地导入复制原文件。手动改分类和 AI 分类都移动原文件，保留文件名。导入或移动时遇到重名依次追加 `_2`、`_3`，不覆盖。URL 取下载地址末段并按实际格式补正扩展名，无可用名称时使用 UUID。剪贴板位图命名为 `clipboard_<毫秒时间戳>.png`。
+- 启动、手动刷新和 500 ms 防抖监听共用扫描逻辑。先匹配路径与内容均未变的文件，再对余项按 SHA-256 唯一配对，移动或改名时保留 ID 和编辑、使用记录。同路径内容替换更新指纹，其余新增或移除。相同内容的多个文件各有一条记录。目录改名时同步更新其下所有相对路径。不存在的文件不靠 JSON 恢复。
 - `Meme` 在 `MemeMeta` 顶层增加 `category, filePath, pinyin, initials` 四个字符串。绝对路径 `filePath` 供 `convertFileSrc(meme.filePath)` 预览。启动及编辑时根据标题、分类、文件名、标签、关键词与描述生成小写无声调全拼和首字母。这四个字段都不写入 JSON。短语搜索串也仅在内存生成。
-- 默认预览范围为 `$APPLOCALDATA/memes/**`。若后续支持自选根目录，在后端切换库时用 `asset_protocol_scope().allow_directory(data_dir.join("memes"), true)` 授权实际图片目录。
+- 启动时用 `asset_protocol_scope().allow_directory(data_dir.join("memes"), true)` 仅授权当前库的图片目录。
 
 ## 字段
 
@@ -35,7 +35,10 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | PhraseEdit | 必填 `id, title, keywords, variants`，新增传 `id: null`，编辑传原 ID。 |
 | AiConnection | `aiBaseUrl, aiApiKey, aiModel` 三个字符串，可测试未保存的输入。 |
 | SyncReport | `{ added: number, updated: number, removed: number }`，均为表情条数，移动计入 updated。 |
-| ImportReport | `{ imported: Meme[], failed: { path: string, error: string }[] }`，按输入顺序分别返回成功项和失败项。 |
+| Category | `{ name: string, count: number }`，含空目录，未分类排第一。 |
+| MemeFilter | `{ category?: string, query?: string }`，按分类名精确匹配，按小写原文、全拼或首字母包含匹配。两项同时传时取交集。 |
+| ImportedMeme | 在 `Meme` 顶层增加 `deduplicated: boolean`。命中全库 SHA-256 时返回已有记录并标记 true，不复制或移动，不重复发导入事件。该标记不持久化。 |
+| ImportReport | `{ imported: ImportedMeme[], failed: { path: string, error: string }[] }`，按输入顺序分别返回成功项和失败项。 |
 
 ### Settings 默认值
 
@@ -61,24 +64,24 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 
 | 命令 | 参数 | 返回 | 行为 |
 | --- | --- | --- | --- |
-| list_categories | — | string[] | 含空目录 |
+| list_categories | — | Category[] | 返回各目录及图片数量 |
 | create_category | `{ name: string }` | string | 返回新目录名 |
 | rename_category | `{ oldName: string, newName: string }` | void | 改目录名并更新索引 |
-| delete_category | `{ name: string }` | void | 只删除空分类，非空需先移出表情 |
-| list_memes | — | Meme[] | 全部内存记录 |
+| delete_category | `{ name: string }` | void | 先将图片移入「未分类」再删目录。含未入库文件或子目录时拒绝删除 |
+| list_memes | `{ filter?: MemeFilter }` | Meme[] | 省略筛选时返回全部记录 |
 | rescan_library | — | SyncReport | 重新比对磁盘 |
-| import_meme_files | `{ paths: string[], category: string }` | ImportReport | 绝对路径，逐项导入 |
-| import_meme_url | `{ url: string, category: string }` | Meme | 下载并落盘 |
-| import_meme_from_clipboard | `{ category: string }` | Meme | 导入一张图片 |
+| import_meme_files | `{ paths: string[], category?: string }` | ImportReport | 绝对路径，逐项导入 |
+| import_meme_url | `{ url: string, category?: string }` | ImportedMeme | 下载 HTTP/HTTPS 图片 |
+| import_meme_from_clipboard | `{ category?: string }` | ImportedMeme | 依次尝试 CF_HDROP 首张有效图片、位图、图片链接 |
 | update_meme | `{ meme: MemeEdit }` | Meme | 分类变动时移动文件 |
 | delete_meme | `{ id: string }` | void | 删除文件和索引项 |
-| copy_meme_to_clipboard | `{ id: string }` | void | 仅复制并计次 |
+| copy_meme_to_clipboard | `{ id: string }` | void | 用 CF_HDROP 复制原文件绝对路径并计次 |
 | get_settings | — | Settings | 完整配置 |
 | update_settings | `{ settings: Settings }` | Settings | 返回保存结果，保留后端当前路径和悬浮坐标 |
-| save_float_position | `{ x: number, y: number }` | void | 仅更新 floatX、floatY |
+| save_float_position | `{ x: number, y: number }` | void | 仅更新 floatX、floatY，重启时将坐标限制在可用屏幕工作区内 |
 | open_data_dir | — | void | 用资源管理器打开当前库 |
 
-三个导入命令未指定分类时由调用方显式传入「未分类」。
+三个导入命令省略 `category` 时使用「未分类」。指定分类须为已有一级目录。
 
 ### Step 4 · 短语与快捷面板
 
@@ -109,13 +112,13 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 
 | 事件 | Payload | 时机与接收方 |
 | --- | --- | --- |
-| meme:imported | Meme | 每成功导入一张 |
+| meme:imported | Meme | 每实际新增一张，载荷不含 deduplicated |
 | meme:updated | Meme | 编辑、移动或使用计数变化 |
 | meme:deleted | `{ id: string }` | 删除成功 |
 | meme:ai-updated | Meme | 识别开始、完成或失败，失败也发布原因 |
 | category:changed | string[] | 分类增删改后的全量名称，改名后重新获取表情列表 |
 | phrase:changed | Phrase[] | 短语增删改或使用后全量快照 |
-| library:synced | SyncReport | 完成扫描后重新获取分类与表情列表 |
+| library:synced | SyncReport | 手动刷新或监听发现实际变化后重新获取分类与表情列表。仅空目录变化时计数均为零 |
 | settings:changed | Settings | 设置或坐标保存后 |
 | quick:open | `{ mode: 'meme' \| 'phrase' }` | 发给 quick，重置搜索并聚焦输入框 |
 | float:toggle | `{ visible: boolean }` | 发给 float，按目标值显示或隐藏 |

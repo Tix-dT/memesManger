@@ -3,3 +3,7 @@
 ## 2026-12-23 · Step 1
 
 建立 Tauri v2 三窗、托盘和文件存储契约。WSL2 补装 MinGW 后，TypeScript、Vite、Rust Windows GNU 检查及调试版和发布版构建通过。Windows 窗口和托盘待用户按 [验收步骤](../PROJECT_STATUS.md#运行与验收) 确认。
+
+## 2026-12-23 · Step 2
+
+注册 16 个文件库与设置命令。一级目录决定分类，JSON 原子保存元数据，防抖重扫通过 SHA-256 认领改名或移动的表情。本地文件、URL 和剪贴板导入共用去重逻辑，Windows 通过 CF_HDROP 复制原文件。同步更新分类计数、筛选和导入结果契约。Windows GNU 检查、Clippy、调试版构建及 TypeScript 检查通过，目录同步和微信、QQ 粘贴待用户按 [调试版验收步骤](../PROJECT_STATUS.md#运行与验收) 确认。

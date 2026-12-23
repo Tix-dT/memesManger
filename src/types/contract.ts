@@ -61,6 +61,20 @@ export type MemeEdit = Pick<Meme, 'id' | 'category' | 'title' | 'tags' | 'keywor
 export type PhraseEdit = Pick<Phrase, 'title' | 'keywords' | 'variants'> & { id: string | null }
 export type AiConnection = Pick<Settings, 'aiBaseUrl' | 'aiApiKey' | 'aiModel'>
 
+export interface Category {
+  name: string
+  count: number
+}
+
+export interface MemeFilter {
+  category?: string
+  query?: string
+}
+
+export interface ImportedMeme extends Meme {
+  deduplicated: boolean
+}
+
 export interface SyncReport {
   added: number
   updated: number
@@ -68,7 +82,7 @@ export interface SyncReport {
 }
 
 export interface ImportReport {
-  imported: Meme[]
+  imported: ImportedMeme[]
   failed: { path: string; error: string }[]
 }
 
@@ -80,15 +94,15 @@ type Execute = { id: string; instantSend: boolean }
 
 export interface Commands {
   // Step 2
-  list_categories: Command<NoArgs, string[]>
+  list_categories: Command<NoArgs, Category[]>
   create_category: Command<{ name: string }, string>
   rename_category: Command<{ oldName: string; newName: string }, void>
   delete_category: Command<{ name: string }, void>
-  list_memes: Command<NoArgs, Meme[]>
+  list_memes: Command<{ filter?: MemeFilter }, Meme[]>
   rescan_library: Command<NoArgs, SyncReport>
-  import_meme_files: Command<{ paths: string[]; category: string }, ImportReport>
-  import_meme_url: Command<{ url: string; category: string }, Meme>
-  import_meme_from_clipboard: Command<{ category: string }, Meme>
+  import_meme_files: Command<{ paths: string[]; category?: string }, ImportReport>
+  import_meme_url: Command<{ url: string; category?: string }, ImportedMeme>
+  import_meme_from_clipboard: Command<{ category?: string }, ImportedMeme>
   update_meme: Command<{ meme: MemeEdit }, Meme>
   delete_meme: Command<ById, void>
   copy_meme_to_clipboard: Command<ById, void>

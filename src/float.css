@@ -1,0 +1,216 @@
+.float {
+  position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: #162544;
+  font-size: 13px;
+}
+
+.float button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 9px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.float button:focus-visible {
+  outline: 2px solid #2864eb;
+  outline-offset: -2px;
+}
+
+.orb {
+  width: 64px;
+  height: 64px;
+  padding: 4px;
+}
+
+.float .ball {
+  width: 100%;
+  height: 100%;
+  border-radius: 40%;
+  background: linear-gradient(145deg, #599bff, #2661e5 55%, #4544cb);
+  box-shadow: inset 0 1px 2px #ffffffa8, 0 2px 4px #132e6440;
+  color: white;
+  cursor: grab;
+  font-size: 27px;
+  touch-action: none;
+  transition: transform 150ms;
+}
+
+.ball > svg {
+  width: 40px;
+  transform: rotate(-7deg);
+}
+
+.ball:hover {
+  transform: scale(1.05);
+}
+
+.ball:active {
+  cursor: grabbing;
+}
+
+.orb[data-highlight=true] .ball {
+  background: #087f69;
+  animation: pulse 750ms ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  from { transform: scale(.94); }
+  to { transform: scale(1.05); box-shadow: 0 0 0 3px #6df4ce; }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  padding: 14px 12px 10px;
+  border: 1px solid #d7dfed;
+  border-radius: 18px;
+  background: linear-gradient(155deg, #edf4ff, white 35%);
+}
+
+.panel[data-highlight=true] {
+  box-shadow: inset 0 0 0 3px #14b894;
+}
+
+.panel header, .folders {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.panel strong {
+  margin: 0 auto 0 4px;
+  font-size: 17px;
+}
+
+.panel header button {
+  height: 30px;
+  min-width: 30px;
+  color: #4c5b75;
+}
+
+.panel header .anticon {
+  font-size: 16px;
+}
+
+.panel header button:first-of-type {
+  padding: 0 10px;
+  background: #235cde;
+  color: white;
+}
+
+.panel header button:hover {
+  background: #e1ebff;
+  color: #154abb;
+}
+
+.folders {
+  flex-shrink: 0;
+  margin: 12px 0 8px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+}
+
+.folders button {
+  flex: none;
+  padding: 6px 10px;
+  background: #f0f3f8;
+  color: #50617a;
+  font-size: 12px;
+}
+
+.folders span {
+  max-width: 140px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folders button:is([aria-pressed=true], :hover) {
+  color: #174dc1;
+  background: #dce9ff;
+}
+
+.meme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
+  gap: 7px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.panel :is(.folders, .meme-grid) {
+  scrollbar-width: thin;
+  scrollbar-color: #c4d1e6 transparent;
+}
+
+.meme-grid button {
+  position: relative;
+  background: #f4f6fa;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
+.meme-grid button:hover {
+  outline: 2px solid #427eff;
+  outline-offset: -2px;
+}
+
+.meme-grid img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.empty-library {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-top: 92px;
+  color: #596c8a;
+}
+
+.empty-library .anticon {
+  font-size: 38px;
+  color: #7390bf;
+}
+
+.float output {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85%;
+  border-radius: 10px;
+  padding: 7px 12px;
+  background: #12223ef2;
+  color: white;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.orb output {
+  bottom: 1px;
+  max-width: 60px;
+  max-height: 56px;
+  overflow: hidden;
+  padding: 3px 2px;
+  font-size: 11px;
+  line-height: 14px;
+}

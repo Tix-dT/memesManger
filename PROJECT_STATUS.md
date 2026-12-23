@@ -1,44 +1,24 @@
-# 表情管家 · Step 2 / 8
+# 表情管家 · Step 3 / 8
 
-2026-12-23 已注册 [Step 2 的 16 个命令](docs/CONTRACT.md#step-2--文件库与设置)。Windows x64 调试版已构建。前端仍为 Step 1 占位页，实际目录同步、剪贴板和悬浮窗位置由用户在 Windows 验收。旧发布版只含 Step 1。
+2026-12-23 已接入 [Step 2 的 16 个命令](docs/CONTRACT.md#step-2--文件库与设置)和类型化事件。`#float` 支持拖放、剪贴板导入、分类预览、复制原文件及目录同步。主界面和快捷面板仍为占位页。
 
 ## 运行与验收
 
-从项目根目录启动两个 WSL2 终端。第一个运行 `pnpm dev`，第二个运行本次调试版。保留同目录的 `WebView2Loader.dll`。
+在 Windows 启动发布版 `memes-manager.exe`，保留同目录的 `WebView2Loader.dll`。也可从 WSL2 项目根目录直接启动，无需 Vite。
 
 ```bash
-./src-tauri/target/x86_64-pc-windows-gnu/debug/memes-manager.exe
+./src-tauri/target/x86_64-pc-windows-gnu/release/memes-manager.exe
 ```
 
-在主窗按 `Ctrl+Shift+I` 打开开发者工具，在 Console 依次执行下列代码。仅在调试时使用内部入口，Step 3 页面通过 `@tauri-apps/api/core` 接入。
+1. 把 JPG、PNG、GIF 或 WebP 从资源管理器拖到悬浮球，球体应高亮并脉冲。松开后应提示保存结果。重复拖入同一张图片应提示「表情已存在」。
+2. 单击悬浮球展开预览。复制另一张图片文件，点「剪贴板导入」。新图应出现在「全部」和「未分类」。分类标签只筛选预览，滚轮可横向浏览标签。
+3. 保持预览展开，在资源管理器打开 `%LOCALAPPDATA%\com.memesmanager.desktop\memes`。放入一张新图，约一秒后应自动移入「未分类」。新建一级目录，把图片移入再移出，分类、数量和预览应自动更新。也可点击「刷新目录」手动同步。
+4. 确认 GIF 在网格内自动播放，悬停查看标题和分类。单击 GIF，看到「已复制到剪贴板」后到微信或 QQ 按 `Ctrl+V`，核对原文件名和动图效果。
+5. 收起后左键拖动悬浮球到屏幕边角。松开不应展开，单击展开应避开任务栏，收起回到原位。右键检查五个菜单项。主窗关闭后可从悬浮球重新打开。「隐藏悬浮窗」仅对本次运行生效，从托盘退出并重启可恢复悬浮球并核对位置。
 
-1. 打开数据目录。默认位于 `%LOCALAPPDATA%\com.memesmanager.desktop`，应有三个 JSON 文件和 `memes\未分类`。将一张 GIF 直接放入 `memes`，稍候应自动移入「未分类」。
+Windows 上 Tauri 默认接管 WebView2 拖放。本步保留原生文件拖放，收到 HTML5 拖放事件时从网页图片或链接提取 HTTP(S) 地址。若浏览器拖图无响应，复制图片地址后点「剪贴板导入」。
 
-```js
-const invoke = window.__TAURI_INTERNALS__.invoke
-await invoke('open_data_dir')
-```
-
-2. 给 GIF 打标签，然后在资源管理器中把它改名并移入新建的分类目录。等约一秒，按拼音或首字母筛选应看到同一个 ID、新路径和原标签。删除文件后，列表和 JSON 中对应记录应消失，可在最后验收。
-
-```js
-const gif = (await invoke('list_memes')).find(m => /\.gif$/i.test(m.relPath))
-await invoke('update_meme', { meme: { ...gif, tags: ['开心'] } })
-```
-
-```js
-await invoke('list_categories')
-await invoke('list_memes', { filter: { query: 'kx' } })
-```
-
-3. 复制原文件到剪贴板后，直接在微信或 QQ 粘贴，确认 GIF 动画及文件名。再次通过剪贴板导入应返回相同 ID、`deduplicated: true` 和增加后的 `useCount`。执行第二行前不要复制其他文字，可提前输入或从 Console 历史取回命令。
-
-```js
-await invoke('copy_meme_to_clipboard', { id: gif.id })
-await invoke('import_meme_from_clipboard')
-```
-
-4. 执行 `await invoke('save_float_position', { x: 300, y: 200 })`，从托盘退出后重启，悬浮窗应恢复到该位置。改用超出桌面的坐标重启，应仍能看见整个悬浮窗。
+开发预览时在一个 WSL2 终端运行 `pnpm dev`，另一个运行 `./src-tauri/target/x86_64-pc-windows-gnu/debug/memes-manager.exe`。
 
 ## 实测环境
 
@@ -62,27 +42,34 @@ sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
 pnpm install --frozen-lockfile
 ```
 
-本步已通过以下检查与调试版构建。未运行功能测试。
+本步执行以下类型检查、前端和 Windows x64 发布版构建。仅检查桌面静态截图，功能由用户验收。
 
 ```bash
 pnpm exec tsc --noEmit
+pnpm build
+pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu
+```
+
+Rust 变更后用以下命令检查并重新生成调试版。
+
+```bash
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu -- -D warnings
 cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu
 ```
 
-Rust 变更后重新编译并启动。需嵌入静态页面时，执行 `pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu` 生成发布版。
-
 ## 目录与下一步
 
 | 路径 | 用途 |
 | --- | --- |
-| `index.html`、`src/main.tsx`、`src/style.css` | React + Ant Design 占位页，按 #main、#float、#quick 分流 |
+| `index.html`、`src/main.tsx`、`src/style.css` | 按 #main、#float、#quick 分流，关闭主窗时隐藏到托盘 |
+| `src/api/index.ts` | 按 Commands、Events 类型封装 invoke 和 listen |
+| `src/FloatWindow.tsx`、`src/float.css` | 64×64 悬浮球、原生菜单、340×420 预览面板和事件订阅 |
 | `src-tauri/tauri.conf.json`、`src-tauri/capabilities/default.json` | 三窗、[本地图片访问范围](https://v2.tauri.app/security/asset-protocol/)、窗口及插件权限 |
 | `src-tauri/src/main.rs`、`src-tauri/icons/icon.ico` | 桌面入口、[系统托盘](https://v2.tauri.app/learn/system-tray/)与图标 |
 | `src-tauri/src/storage.rs`、`scan.rs` | JSON 原子写入、拼音索引、磁盘扫描、SHA-256 认领及同步事件 |
 | `src-tauri/src/commands.rs`、`import.rs`、`clipboard.rs` | 分类与表情编辑、设置、三个导入渠道和 Windows CF_HDROP |
 | [接口契约](docs/CONTRACT.md)、[TypeScript](src/types/contract.ts)、[Rust](src-tauri/src/contract.rs) | 存储、命令参数、返回值和事件载荷 |
 
-Step 3 从 `src/main.tsx` 接入文件库界面。用 `list_categories` 获取名称和数量，用 `list_memes` 按分类和关键词筛选，用 `convertFileSrc(meme.filePath)` 预览。收到 `library:synced` 或 `category:changed` 后重取分类和表情。快捷面板和 AI 分别留到 Step 4、6。
+Step 4 按[短语与快捷面板契约](docs/CONTRACT.md#step-4--短语与快捷面板)接入后端命令及快捷键。快捷面板 UI 留到 Step 5，AI 后端留到 Step 6，主界面与悬浮窗 AI 交互留到 Step 7。

@@ -1,10 +1,10 @@
-# 表情管家 · Step 4 / 8
+# 表情管家 · Step 5 / 8
 
-2026-12-23 已注册 [Step 2 的 16 个命令](docs/CONTRACT.md#step-2--文件库与设置)和 [Step 4 的 9 个命令](docs/CONTRACT.md#step-4--短语与快捷面板)。全局快捷键、短语管理、拼音检索和 Windows 粘贴与直发已接入后端。`#float` 可管理表情，`#main` 和 `#quick` 仍为占位页。
+2026-12-23 已接入 `#quick`，支持表情九宫格、随机短语、数字速选和直发。前端已封装 [Step 4 的 9 个命令](docs/CONTRACT.md#step-4--短语与快捷面板)。`#float` 可管理表情，`#main` 仍为占位页。
 
 ## 运行与验收
 
-本步生成 Windows x64 调试版。先从托盘退出旧版，再在 WSL2 项目根目录的两个终端分别运行以下命令。保留 exe 同目录的 `WebView2Loader.dll`。
+本步只改前端，复用 Step 4 的 Windows x64 调试版。先从托盘退出旧版，再在 WSL2 项目根目录的两个终端分别运行以下命令。保留 exe 同目录的 `WebView2Loader.dll`。
 
 ```bash
 pnpm dev
@@ -14,32 +14,22 @@ pnpm dev
 ./src-tauri/target/x86_64-pc-windows-gnu/debug/memes-manager.exe
 ```
 
-1. 按默认 `Alt+Space`，应在鼠标所在屏幕中央看到置顶的「快捷候选」。再按一次应隐藏。搜索框、数字选取和反斜线交互由 Step 5 接入。
-2. 在资源管理器复制一张库外 GIF，按 `Alt+Shift+C`，打开悬浮球预览，检查「未分类」新增一张。重复按键应保持一张。
-3. 在调试版主窗口按 `Ctrl+Shift+I` 打开开发者工具，在 Console 执行下段。搜索结果应包含新短语，`variantCount` 为 2，`preview` 为「笑死我了」。可把 `GX` 换成 `gaoxiao` 或 `搞笑`。
+可将一张名为 `搞笑 funny 666.gif` 的新图拖到悬浮球。若库中还没有短语，在调试版主窗口按 `Ctrl+Shift+I`，在 Console 执行一次以下代码。
 
 ```js
-const { invoke } = await import('/src/api/index.ts')
-const phrase = await invoke('upsert_phrase', {
-  phrase: { id: null, title: '搞笑', keywords: ['funny'], variants: ['笑死我了', '哈哈哈'] }
+const api = await import('/src/api/index.ts')
+await api.upsertPhrase({
+  id: null, title: '搞笑', keywords: ['funny'], variants: ['笑死我了', '哈哈哈']
 })
-await invoke('search_phrases', { query: 'GX funny' })
 ```
 
-4. 在同一 Console 执行下行，5 秒内切到聊天输入框并按 `Alt+Space`。到时面板应隐藏，默认设置下应粘贴一条文案。重复执行应换另一条，`list_phrases` 应显示计次增加。将 `instantSend` 改为 `true` 可在测试会话检查发送键。表情可用 `search_memes` 取 ID，再调用 `execute_quick_meme` 核对 GIF。
+在 Windows 微信或 QQ 的测试会话中，按默认设置验收。每次执行后重新点进聊天输入框，按 `Alt+Space` 呼出面板。
 
-```js
-setTimeout(() => invoke('execute_quick_phrase', { id: phrase.id, instantSend: false }), 5000)
-```
-
-5. 在同一 Console 依次运行以下命令。第一行保存原值，第二行后用新快捷键开关面板。第三行应报快捷键重复且新组合仍可用。最后一行恢复原值。
-
-```js
-const settings = await invoke('get_settings')
-await invoke('update_settings', { settings: { ...settings, quickHotkey: 'Ctrl+Shift+Space' } })
-await invoke('update_settings', { settings: { ...settings, quickHotkey: settings.clipboardHotkey } })
-await invoke('update_settings', { settings })
-```
+1. 面板应自动聚焦空搜索框，高亮第 1 项，最多展示 9 张表情。检查 GIF 播放、标题与分类。按 `Esc` 或点击窗外应隐藏，再打开应清空搜索并重置高亮。
+2. 分别搜 `搞笑`、`funny`、`gaoxiao`、`gx`，均应命中示例图。中文输入法组词时按数字选字或回车，不应执行面板候选。
+3. 空搜索按主键盘 `1–9` 选择现有编号。带词时用 `Alt+1–9`，也可用四向键选中后按 `Enter`，或悬浮后单击。面板应隐藏并将表情粘贴到聊天输入框。输入 `funny 666` 时数字应保留在搜索词中。
+4. 输入 `/` 应显示「快捷短语」、标题、预览和「随机 2 条」。仅有前缀时按数字速选，输入 `/gx` 后用上下键和 `Enter` 或 `Alt+1–9`。连续选同一条示例短语应交替粘贴两条文案。
+5. 分别输入 `funny` 和 `/gx`，紧接着按 `\` 或 `Shift+Enter`，应粘贴当前高亮项并发送。关闭 `autoPaste` 后普通选择只复制，直发仍粘贴并发送。
 
 ## 实测环境
 
@@ -63,10 +53,16 @@ sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
 pnpm install --frozen-lockfile
 ```
 
-本步通过 TypeScript、Rust 格式、Windows GNU 检查、Clippy 和调试版构建。功能与检索耗时由用户验收。
+本步通过 TypeScript 检查和 Vite 前端构建。Windows 功能由用户验收。
 
 ```bash
 pnpm exec tsc --noEmit
+pnpm build
+```
+
+需要重建 Step 4 调试版时执行以下命令。
+
+```bash
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo check --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu -- -D warnings
@@ -82,6 +78,7 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-win
 | `index.html`、`src/main.tsx`、`src/style.css` | 按 #main、#float、#quick 分流，关闭主窗时隐藏到托盘 |
 | `src/api/index.ts` | 按 Commands、Events 类型封装 invoke 和 listen |
 | `src/FloatWindow.tsx`、`src/float.css` | 64×64 悬浮球、原生菜单、340×420 预览面板和事件订阅 |
+| `src/QuickWindow.tsx`、`src/quick.css` | 680×460 快捷候选面板、输入法与键盘操作、窗口和设置事件 |
 | `src-tauri/tauri.conf.json`、`src-tauri/capabilities/default.json` | 三窗、[本地图片访问范围](https://v2.tauri.app/security/asset-protocol/)、窗口及插件权限 |
 | `src-tauri/src/main.rs`、`src-tauri/icons/icon.ico` | 桌面入口、[系统托盘](https://v2.tauri.app/learn/system-tray/)与图标 |
 | `src-tauri/src/storage.rs`、`scan.rs` | JSON 原子写入、拼音索引、磁盘扫描、SHA-256 认领及同步事件 |
@@ -89,4 +86,4 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-win
 | `src-tauri/src/shortcuts.rs`、`phrases.rs`、`quick.rs` | 全局快捷键、短语读写和随机抽取、内存检索、隐藏与 SendInput |
 | [接口契约](docs/CONTRACT.md)、[TypeScript](src/types/contract.ts)、[Rust](src-tauri/src/contract.rs) | 存储、命令参数、返回值和事件载荷 |
 
-Step 5 按[快捷面板契约](docs/CONTRACT.md#step-4--短语与快捷面板)接入 `#quick`。监听 `quick:open` 重置输入并聚焦，解析短语前缀和直发键，按模式搜索，用数字 1–9 或点击执行，Esc 或失焦隐藏。AI 后端留到 Step 6，主界面与悬浮窗 AI 交互留到 Step 7。
+Step 6 按 [AI 契约](docs/CONTRACT.md#step-6--ai) 接入 `classify_meme_with_ai` 和 `test_ai_connection`。主界面和悬浮窗 AI 交互留到 Step 7。

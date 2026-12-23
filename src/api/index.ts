@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { listen as tauriListen } from '@tauri-apps/api/event'
-import type { Commands, Events } from '../types/contract'
+import type { Commands, Events, PhraseEdit } from '../types/contract'
 
 type ParametersFor<K extends keyof Commands> =
   Commands[K]['args'] extends Record<string, never> ? [] :
@@ -13,4 +13,40 @@ export function invoke<K extends keyof Commands>(command: K, ...args: Parameters
 
 export function listen<K extends keyof Events>(event: K, receive: (payload: Events[K]) => void) {
   return tauriListen<Events[K]>(event, message => receive(message.payload))
+}
+
+export function listPhrases() {
+  return invoke('list_phrases')
+}
+
+export function upsertPhrase(phrase: PhraseEdit) {
+  return invoke('upsert_phrase', { phrase })
+}
+
+export function deletePhrase(id: string) {
+  return invoke('delete_phrase', { id })
+}
+
+export function searchMemes(query: string, limit?: number) {
+  return invoke('search_memes', { query, limit })
+}
+
+export function searchPhrases(query: string, limit?: number) {
+  return invoke('search_phrases', { query, limit })
+}
+
+export function executeQuickMeme(id: string, instantSend: boolean) {
+  return invoke('execute_quick_meme', { id, instantSend })
+}
+
+export function executeQuickPhrase(id: string, instantSend: boolean) {
+  return invoke('execute_quick_phrase', { id, instantSend })
+}
+
+export function reloadGlobalShortcuts() {
+  return invoke('reload_global_shortcuts')
+}
+
+export function hideQuickWindow() {
+  return invoke('hide_quick_window')
 }

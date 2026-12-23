@@ -1,0 +1,185 @@
+.quick {
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr) 42px;
+  box-sizing: border-box;
+  margin: 6px;
+  height: calc(100vh - 12px);
+  overflow: hidden;
+  border: 1px solid #ced9eb;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 2px 6px #16254430;
+  font-size: 13px;
+  color: #162544;
+}
+
+.quick header, .quick footer, .quick-mode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.quick header {
+  padding: 0 18px;
+  border-bottom: 1px solid #e2e8f2;
+  color: #2864eb;
+  font-size: 21px;
+}
+
+.quick input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  outline: none;
+  border: 0;
+  font: inherit;
+  font-size: 18px;
+  color: #162544;
+  caret-color: #2864eb;
+}
+
+.quick input::placeholder {
+  color: #76859e;
+}
+
+.quick-mode, .quick-phrases small {
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: #e8f0ff;
+  font-size: 12px;
+  color: #2357c2;
+}
+
+.quick kbd {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 22px;
+  padding: 0 5px;
+  border: 1px solid #d9e1ec;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 1px 1px #1625440d;
+  color: #445777;
+  font: 600 12px/20px "Segoe UI", sans-serif;
+  text-align: center;
+}
+
+.quick [role=listbox] {
+  display: grid;
+  padding: 10px 12px;
+  background: #f5f8fd;
+}
+
+.quick-memes {
+  grid-template: repeat(3, 1fr) / repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quick button {
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  column-gap: 10px;
+  border: 1px solid #e0e7f2;
+  border-radius: 11px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.quick-memes button {
+  grid-template: 26px 28px 22px / 86px minmax(0, 1fr);
+  align-content: center;
+  padding: 0 8px;
+}
+
+.quick-memes img {
+  grid-row: 1 / 4;
+  width: 86px;
+  height: 86px;
+  object-fit: contain;
+  border-radius: 7px;
+}
+
+.quick strong, .quick button span, .quick [role=alert] {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick button span, .quick footer, .quick-empty {
+  color: #586b86;
+}
+
+.quick-memes button span {
+  font-size: 12px;
+}
+
+.quick-phrases {
+  grid-template: repeat(9, minmax(0, 1fr)) / minmax(0, 1fr);
+  row-gap: 2px;
+}
+
+.quick-phrases button {
+  grid-template-columns: 24px 132px minmax(0, 1fr) auto;
+  padding: 0 10px;
+  border-radius: 8px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.quick-phrases small {
+  background: #ede9ff;
+  color: #6440ac;
+}
+
+.quick button[aria-selected=true] {
+  border-color: #2864eb;
+  background: #ebf2ff;
+  box-shadow: inset 0 0 0 1px #2864eb;
+}
+
+.quick button:disabled {
+  pointer-events: none;
+}
+
+.quick [aria-selected=true] kbd {
+  color: white;
+  background: #2864eb;
+  border-color: #2864eb;
+}
+
+.quick-empty {
+  grid-area: 1 / 1 / -1 / -1;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.quick-empty .anticon {
+  justify-self: center;
+  font-size: 36px;
+  color: #7390bf;
+}
+
+.quick footer {
+  justify-content: space-between;
+  padding: 0 18px;
+  border-top: 1px solid #e2e8f2;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.quick footer kbd {
+  margin-right: 4px;
+  background: #f6f8fc;
+}
+
+.quick [role=alert] {
+  color: #b42318;
+}

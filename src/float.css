@@ -141,6 +141,7 @@
 .panel header button {
   height: 30px;
   min-width: 30px;
+  padding: 0 8px;
   color: #4c5b75;
 }
 
@@ -159,11 +160,61 @@
   color: #154abb;
 }
 
+.panel header button:first-of-type:hover {
+  background: #1b4ec4;
+  color: white;
+}
+
+.panel-search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+  margin-top: 10px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border: 1px solid #d7e3f6;
+  border-radius: 10px;
+  background: #f5f8ff;
+  color: #647da5;
+  font-size: 15px;
+}
+
+.panel-search:focus-within {
+  background: white;
+  border-color: #80a7f4;
+}
+
+.panel-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: #162544;
+}
+
+.panel-search button {
+  width: 24px;
+  height: 24px;
+}
+
+.panel-search button:hover {
+  color: #235cde;
+}
+
 .folders {
   flex-shrink: 0;
-  margin: 12px 0 8px;
-  padding-bottom: 4px;
+  margin: 8px 0;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.folders::-webkit-scrollbar {
+  display: none;
 }
 
 .folders button {
@@ -188,21 +239,42 @@
 
 .meme-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 7px;
   flex: 1;
+  min-height: 0;
+  padding-right: 5px;
   overflow-y: auto;
 }
 
-.panel :is(.folders, .meme-grid) {
-  scrollbar-width: thin;
-  scrollbar-color: #c4d1e6 transparent;
+.meme-grid::-webkit-scrollbar {
+  width: 6px;
+}
+
+.meme-grid::-webkit-scrollbar-button {
+  display: none;
+}
+
+.meme-grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.meme-grid::-webkit-scrollbar-thumb {
+  border-radius: 6px;
+  background: #c4d1e6;
+}
+
+.meme-grid::-webkit-scrollbar-thumb:hover {
+  background: #9fb4d6;
 }
 
 .meme-grid button {
   position: relative;
-  background: #f4f6fa;
+  box-sizing: border-box;
+  background: #f3f6fb;
+  border: 1px solid #e4ebf5;
   aspect-ratio: 1;
   overflow: hidden;
   cursor: grab;
@@ -219,9 +291,9 @@
 
 .meme-grid img {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
   object-fit: contain;
 }
 

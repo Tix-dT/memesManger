@@ -1,6 +1,6 @@
 import {
-  AppstoreOutlined, DownOutlined, PictureOutlined,
-  ReloadOutlined, SnippetsOutlined, UploadOutlined,
+  AppstoreOutlined, CloseCircleFilled, PictureOutlined,
+  ReloadOutlined, SearchOutlined, SnippetsOutlined, UploadOutlined,
 } from '@ant-design/icons'
 import { isTauri } from '@tauri-apps/api/core'
 import { Menu } from '@tauri-apps/api/menu'
@@ -8,34 +8,54 @@ import {
   currentMonitor, cursorPosition, getCurrentWindow, LogicalSize, monitorFromPoint,
   primaryMonitor, type Monitor,
 } from '@tauri-apps/api/window'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { classifyMemeWithAi, invoke, listen, onMemeAiUpdated } from './api'
 import { batchMessage, editableFields, imageSrc, useLibrary } from './library'
 import type { ImportedMeme, Meme, Settings } from './types/contract'
 import './float.css'
 
-function PreviewGrid({ library, notify, dragOut }: {
+function PreviewGrid({ library, matched, notify, dragOut }: {
   library: ReturnType<typeof useLibrary>
+  matched: Meme[] | null
   notify: (message: string) => void
   dragOut: (id: string) => void
 }) {
   const press = useRef<{ x: number; y: number; meme: Meme } | null>(null)
   const suppressClick = useRef(false)
+  const grid = useRef<HTMLDivElement>(null)
+  const folders = useRef<HTMLElement>(null)
+  const counts = new Map<string, number>()
+  if (matched) {
+    for (const meme of matched) counts.set(meme.category, (counts.get(meme.category) ?? 0) + 1)
+  }
+  const categories = matched
+    ? library.categories
+      .filter(folder => counts.has(folder.name) || folder.name === library.category)
+      .map(folder => ({ name: folder.name, count: counts.get(folder.name) ?? 0 }))
+    : library.categories
+  const memes = matched && library.category
+    ? matched.filter(meme => meme.category === library.category)
+    : matched ?? library.memes
+
+  useLayoutEffect(() => {
+    grid.current!.scrollTop = 0
+    if (!library.category) folders.current!.scrollLeft = 0
+  }, [library.category, matched])
 
   return (
     <>
-      <nav className="folders" aria-label="表情分类" onWheel={event => {
+      <nav ref={folders} className="folders" aria-label="表情分类" onWheel={event => {
         event.currentTarget.scrollLeft += event.deltaY
       }}>
-        {[{ name: '', count: library.images.length }, ...library.categories].map(folder => (
+        {[{ name: '', count: (matched ?? library.images).length }, ...categories].map(folder => (
           <button key={folder.name} aria-pressed={library.category === folder.name}
             title={folder.name || '全部'} onClick={() => library.setCategory(folder.name)}>
             <span>{folder.name || '全部'}</span> {folder.count}
           </button>
         ))}
       </nav>
-      <div className="meme-grid" key={library.category}>
-        {library.memes.map(meme => (
+      <div className="meme-grid" ref={grid}>
+        {memes.map(meme => (
           <button key={meme.id} title={`${meme.title} · 点击复制 / 拖出发送`}
             onPointerDown={event => {
               if (event.button !== 0) return
@@ -62,10 +82,10 @@ function PreviewGrid({ library, notify, dragOut }: {
               alt={meme.title} draggable={false} loading="lazy" decoding="async" />
           </button>
         ))}
-        {!library.memes.length && (
+        {!memes.length && (
           <div className="empty-library">
             <PictureOutlined />
-            {library.category ? '此分类暂无表情' : '拖入图片或从剪贴板导入'}
+            {matched ? '没有匹配的表情' : library.category ? '此分类暂无表情' : '拖入图片或从剪贴板导入'}
           </div>
         )}
       </div>
@@ -85,6 +105,9 @@ export function FloatWindow() {
   const [questions, setQuestions] = useState(new Set<string>())
   const library = useLibrary(showError)
   const question = library.images.find(image => questions.has(image.id))
+  const [query, setQuery] = useState('')
+  const [matched, setMatched] = useState<Meme[] | null>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
   const [anchor, setAnchor] = useState<OrbAnchor>()
   const [moving, setMoving] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -112,7 +135,35 @@ export function FloatWindow() {
     notify(String(error))
   }
 
+  function updateQuery(value: string) {
+    setQuery(value)
+    library.setCategory('')
+    if (!value.trim()) setMatched(null)
+  }
+
+  function clearSearch() {
+    updateQuery('')
+    searchInputRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!query.trim()) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void invoke('list_memes', { filter: { query } }).then(images => {
+        if (!cancelled) setMatched(images)
+      }, error => {
+        if (!cancelled) showError(error)
+      })
+    }, 80)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [query, library.images])
+
   function collapse() {
+    updateQuery('')
     setExpanded(false)
     setHovered(false)
   }
@@ -165,20 +216,31 @@ export function FloatWindow() {
     if (!anchor || moving) return
     const area = anchor.monitor.workArea
     const size = new LogicalSize(
-      mode === 'orb' ? (handle ? 12 : 64) : 340,
-      mode === 'panel' ? 420 : mode === 'ask' ? 146 : 64,
+      mode === 'panel' ? 480 : mode === 'orb' ? (handle ? 12 : 64) : 340,
+      mode === 'panel' ? 560 : mode === 'ask' ? 146 : 64,
     ).toPhysical(anchor.monitor.scaleFactor).round()
-    const right = area.position.x + area.size.width - size.width
-    const bottom = area.position.y + area.size.height - size.height
+    const width = Math.min(size.width, area.size.width)
+    const height = Math.min(size.height, area.size.height)
+    const right = area.position.x + area.size.width - width
+    const bottom = area.position.y + area.size.height - height
     void invoke('set_float_bounds', {
       x: handle === 'right' ? right : Math.max(area.position.x, Math.min(anchor.x, right)),
       y: Math.max(area.position.y, Math.min(anchor.y, bottom)),
-      width: size.width,
-      height: size.height,
-    }).then(() => {
-      if (mode === 'panel') return getCurrentWindow().setFocus()
+      width,
+      height,
+    }).then(async () => {
+      if (mode !== 'panel') return
+      await getCurrentWindow().setFocus()
+      searchInputRef.current?.focus()
     }).catch(showError)
   }, [anchor, mode, handle, moving])
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.isComposing || event.keyCode === 229) return
+    if (event.key !== 'Escape' || draggingOut.current) return
+    if (query) return clearSearch()
+    collapse()
+  })
 
   useEffect(() => {
     if (!expanded || !isTauri()) return
@@ -188,9 +250,6 @@ export function FloatWindow() {
       if (document.activeElement?.tagName === 'SELECT') return
       collapse()
     })
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !draggingOut.current) collapse()
-    }
     window.addEventListener('keydown', onKeyDown)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
@@ -298,7 +357,6 @@ export function FloatWindow() {
           <button title="打开主界面" onClick={showMain}><AppstoreOutlined /> 主界面</button>
           <button title="从剪贴板导入" onClick={paste}><SnippetsOutlined /> 剪贴板导入</button>
           <button title="刷新目录" onClick={rescan}><ReloadOutlined /></button>
-          <button title="收起" onClick={collapse}><DownOutlined /></button>
         </header>
       )}
       {question && (
@@ -327,8 +385,19 @@ export function FloatWindow() {
           </footer>
         </section>
       )}
-      {expanded && <PreviewGrid library={library} notify={notify} dragOut={dragOut} />}
-      {expanded && <footer>点击复制 · 拖到聊天窗发送</footer>}
+      {expanded && (
+        <>
+          <div className="panel-search">
+            <SearchOutlined />
+            <input ref={searchInputRef} type="text" value={query} autoFocus
+              placeholder="搜索标题、标签、关键词或拼音" aria-label="搜索表情"
+              autoComplete="off" spellCheck={false} onChange={event => updateQuery(event.target.value)} />
+            {query && <button title="清空搜索" onClick={clearSearch}><CloseCircleFilled /></button>}
+          </div>
+          <PreviewGrid library={library} matched={matched} notify={notify} dragOut={dragOut} />
+          <footer>点击复制 · 拖到聊天窗发送</footer>
+        </>
+      )}
       {!expanded && !question && (
         <button className="ball" title={notice || '展开预览 · 拖动移位 · 右键菜单'}
           onPointerDown={event => {

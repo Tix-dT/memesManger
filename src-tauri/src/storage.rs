@@ -174,6 +174,7 @@ impl Library {
         fs::create_dir_all(&default_dir)?;
         let defaults = Settings {
             quick_hotkey: "Alt+Space".into(),
+            quick_no_activate: true,
             clipboard_hotkey: "Alt+Shift+C".into(),
             phrase_prefix: "/".into(),
             instant_send_key: "\\".into(),

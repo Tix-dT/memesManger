@@ -127,10 +127,16 @@ pub struct PhraseResult {
     pub preview: String,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub quick_hotkey: String,
+    #[serde(default = "default_true")]
+    pub quick_no_activate: bool,
     pub clipboard_hotkey: String,
     pub phrase_prefix: String,
     pub instant_send_key: String,

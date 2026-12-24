@@ -102,18 +102,17 @@ fn main() {
         .on_window_event(|window, event| {
             let app = window.app_handle();
             let result = match event {
+                WindowEvent::Destroyed if window.label() == "quick" => return quick::detach(),
                 WindowEvent::Destroyed => return drag_drop::detach(window.label()),
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     match window.label() {
                         "float" => set_float_visible(app, false),
-                        "quick" => quick::hide_quick_window(app.clone()),
+                        "quick" => quick::dismiss(app).map(|_| ()).map_err(message),
                         _ => window.hide().map_err(message),
                     }
                 }
-                WindowEvent::Focused(false) if window.label() == "quick" => {
-                    window.hide().map_err(message)
-                }
+                WindowEvent::Focused(false) if window.label() == "quick" => quick::handle_blur(app),
                 _ => return,
             };
             if let Err(error) = result {
@@ -150,6 +149,7 @@ fn main() {
             quick::execute_quick_meme,
             quick::execute_quick_phrase,
             quick::hide_quick_window,
+            quick::focus_quick_window,
             shortcuts::reload_global_shortcuts,
             ai::classify_meme_with_ai,
             ai::list_ai_models,

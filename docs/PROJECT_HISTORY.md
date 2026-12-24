@@ -55,3 +55,7 @@
 ## 2026-12-24 · Windows 主窗与悬浮窗原生拖入
 
 主窗启动和悬浮窗显示后注册 OLE 拖入目标，松手时同步取出路径、虚拟文件内容、内存图片或链接，后台复用原有导入与 AI 流程。新增 `attach_drop_target`、`drag:hover` 和 `drag:result`，前端接线留到下一步。Rust 格式、Windows GNU Clippy、TypeScript、Vite、Windows 发布构建及便携包完整性检查通过。实际拖入由用户按[原生拖入验收](../PROJECT_STATUS.md#windows-原生拖入验收)确认。
+
+## 2026-12-24 · 主窗与悬浮窗接入原生拖入事件
+
+两窗挂载和悬浮窗重新显示时补挂拖入目标。前端用 `drag:hover` 控制贴边展开和高亮，用 `drag:result` 提示批次结果，移除 WebView 和 HTML5 拖入处理。新增图片仍由 `meme:imported` 触发图库刷新和原有提示。TypeScript、Vite、Windows 发布构建及便携包完整性检查通过。功能由用户按[原生拖入验收](../PROJECT_STATUS.md#windows-原生拖入验收)确认。

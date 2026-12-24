@@ -2,13 +2,12 @@ import {
   FolderOutlined, MessageOutlined, PictureOutlined, SettingOutlined, SmileFilled, UploadOutlined,
 } from '@ant-design/icons'
 import { isTauri } from '@tauri-apps/api/core'
-import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { App, ConfigProvider, Layout, Menu } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react'
 import { invoke, listen, listPhrases } from './api'
 import { batchMessage, useLibrary } from './library'
-import type { Phrase, Settings } from './types/contract'
+import type { ImportReport, Phrase, Settings } from './types/contract'
 
 const MemeLibrary = lazy(() => import('./MemeLibrary'))
 const Categories = lazy(() => import('./Management').then(module => ({ default: module.Categories })))
@@ -35,23 +34,23 @@ function Dashboard() {
     void message.error(String(error))
   }
 
+  function showImportResult(report: ImportReport) {
+    void message.open({ type: report.failed.length ? 'warning' : 'success', content: batchMessage(report) })
+  }
+
   function importFiles(paths: string[]) {
-    void invoke('import_meme_files', { paths }).then(report => {
-      void message.open({ type: report.failed.length ? 'warning' : 'success', content: batchMessage(report) })
-    }, showError)
+    void invoke('import_meme_files', { paths }).then(showImportResult, showError)
   }
 
   useEffect(() => {
     if (!isTauri()) return
     const listeners = [
-      getCurrentWebview().onDragDropEvent(({ payload }) => {
-        if (payload.type === 'over') return
-        setDragging(payload.type === 'enter')
-        if (payload.type === 'drop' && payload.paths.length) importFiles(payload.paths)
-      }),
+      listen('drag:hover', ({ active }) => setDragging(active)),
+      listen('drag:result', showImportResult),
       listen('phrase:changed', setPhrases),
       listen('settings:changed', setSettings),
     ]
+    void invoke('attach_drop_target').catch(showError)
     void listPhrases().then(setPhrases, showError)
     void invoke('get_settings').then(setSettings, showError)
     return () => {

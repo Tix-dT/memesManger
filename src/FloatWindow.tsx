@@ -4,12 +4,11 @@ import {
 } from '@ant-design/icons'
 import { isTauri } from '@tauri-apps/api/core'
 import { Menu } from '@tauri-apps/api/menu'
-import { getCurrentWebview } from '@tauri-apps/api/webview'
 import {
   currentMonitor, cursorPosition, getCurrentWindow, LogicalSize, monitorFromPoint,
   primaryMonitor, Window, type Monitor,
 } from '@tauri-apps/api/window'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { classifyMemeWithAi, invoke, listen, onMemeAiUpdated } from './api'
 import { batchMessage, editableFields, imageSrc, useLibrary } from './library'
 import type { ImportedMeme, Settings } from './types/contract'
@@ -164,18 +163,6 @@ export function FloatWindow() {
     void invoke('import_meme_from_clipboard').then(imported, showError)
   }
 
-  function dropImage(event: DragEvent) {
-    event.preventDefault()
-    setHighlight(false)
-    const template = document.createElement('template')
-    template.innerHTML = event.dataTransfer.getData('text/html')
-    const source = template.content.querySelector('img[src]')?.getAttribute('src')
-    const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/)
-    const url = [source, ...links].find(link => link && /^https?:\/\//i.test(link))
-    if (!url) return notify('请拖入图片链接')
-    void invoke('import_meme_url', { url }).then(imported, showError)
-  }
-
   function rescan() {
     void invoke('rescan_library').then(() => notify('目录已刷新'), showError)
   }
@@ -226,26 +213,21 @@ export function FloatWindow() {
         notify(meme.aiStatus === 'done' ? `已归类至 ${meme.category}` : `分类失败：${meme.aiError}`)
       }),
       listen('float:toggle', ({ visible }) => {
-        if (!visible) setExpanded(false)
+        if (!visible) return setExpanded(false)
+        void invoke('attach_drop_target').catch(showError)
       }),
       listen('float:reset', () => {
         setExpanded(false)
         void placeOrb('reset').catch(showError)
       }),
-      getCurrentWebview().onDragDropEvent(({ payload }) => {
-        if (payload.type === 'over') return
-        if (payload.type === 'enter') {
-          setHighlight(payload.paths.length > 0)
-          return
-        }
-        setHighlight(false)
-        if (payload.type === 'drop' && payload.paths.length) {
-          void invoke('import_meme_files', { paths: payload.paths }).then(report => {
-            if (report.failed.length || report.imported.some(item => item.deduplicated)) notify(batchMessage(report))
-          }, showError)
+      listen('drag:hover', ({ active }) => setHighlight(active)),
+      listen('drag:result', report => {
+        if (report.failed.length || report.imported.some(item => item.deduplicated)) {
+          notify(batchMessage(report))
         }
       }),
     ]
+    void invoke('attach_drop_target').catch(showError)
     return () => {
       window.clearTimeout(noticeTimer.current)
       void menu.current?.then(nativeMenu => nativeMenu.close())
@@ -256,17 +238,7 @@ export function FloatWindow() {
   return (
     <div className={`float ${mode}`} data-highlight={highlight} data-handle={handle}
       onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-      onDragOver={event => {
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
-        setHighlight(true)
-      }}
-      onDragLeave={event => {
-        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
-        setHighlight(false)
-      }}
-      onDrop={dropImage}>
+      onPointerLeave={() => setHovered(false)}>
       {expanded && (
         <header>
           <strong>表情库</strong>

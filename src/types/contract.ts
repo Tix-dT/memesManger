@@ -112,6 +112,7 @@ export interface Commands {
   delete_category: Command<{ name: string }, void>
   list_memes: Command<{ filter?: MemeFilter }, Meme[]>
   rescan_library: Command<NoArgs, SyncReport>
+  attach_drop_target: Command<NoArgs, void>
   import_meme_files: Command<{ paths: string[]; category?: string }, ImportReport>
   import_meme_url: Command<{ url: string; category?: string }, ImportedMeme>
   import_meme_from_clipboard: Command<{ category?: string }, ImportedMeme>
@@ -144,6 +145,8 @@ export interface Commands {
 }
 
 export interface Events {
+  'drag:hover': { active: boolean }
+  'drag:result': ImportReport
   'meme:imported': Meme
   'meme:updated': Meme
   'meme:deleted': ById

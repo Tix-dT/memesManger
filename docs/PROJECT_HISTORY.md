@@ -63,3 +63,9 @@
 ## 2026-12-24 · Windows 原生拖出与打开主界面命令
 
 `start_meme_drag` 在主线程通过 Shell 拖出原文件，附加首帧缩略图，拒绝重入和回落导入。目标接收后更新使用记录并广播 `meme:updated`。`open_main_window` 复用托盘的主窗恢复逻辑。Rust 格式、Windows GNU Clippy、TypeScript 和 Vite 构建通过，步骤 4 接入悬浮窗后由用户验收。
+
+## 2026-12-24 · 悬浮窗拖出发送、主界面入口与自动收起
+
+展开面板保留单击复制，按住左键移动至少 5px 时拖出原图。目标接收或拖放结束时已失焦则收起，取消后仍有焦点则保持展开。顶部「主界面」与右键菜单共用 `open_main_window`。展开后主动聚焦，失焦收起时跳过前 150ms、拖出过程和手动分类下拉框。Esc 可收起面板，独立询问和提示保留原有行为。
+
+TypeScript、Vite、Rust 格式、Windows GNU Clippy 和 Tauri 发布构建通过。已用 Chromium 核对 340×420 静态布局，重新打包 `memes-manager-ai-windows-x64.zip` 并逐字节核对 exe 和 DLL。Windows 功能由用户按[悬浮窗展开面板验收](../PROJECT_STATUS.md#悬浮窗展开面板验收)和[原生拖入验收](../PROJECT_STATUS.md#windows-原生拖入验收)确认。

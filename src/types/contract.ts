@@ -119,6 +119,8 @@ export interface Commands {
   update_meme: Command<{ meme: MemeEdit }, Meme>
   delete_meme: Command<ById, void>
   copy_meme_to_clipboard: Command<ById, void>
+  start_meme_drag: Command<ById, boolean>
+  open_main_window: Command<NoArgs, void>
   get_settings: Command<NoArgs, Settings>
   update_settings: Command<{ settings: Settings }, Settings>
   save_float_position: Command<{ x: number; y: number }, void>

@@ -6,18 +6,22 @@ import { isTauri } from '@tauri-apps/api/core'
 import { Menu } from '@tauri-apps/api/menu'
 import {
   currentMonitor, cursorPosition, getCurrentWindow, LogicalSize, monitorFromPoint,
-  primaryMonitor, Window, type Monitor,
+  primaryMonitor, type Monitor,
 } from '@tauri-apps/api/window'
 import { useEffect, useRef, useState } from 'react'
 import { classifyMemeWithAi, invoke, listen, onMemeAiUpdated } from './api'
 import { batchMessage, editableFields, imageSrc, useLibrary } from './library'
-import type { ImportedMeme, Settings } from './types/contract'
+import type { ImportedMeme, Meme, Settings } from './types/contract'
 import './float.css'
 
-function PreviewGrid({ library, notify }: {
+function PreviewGrid({ library, notify, dragOut }: {
   library: ReturnType<typeof useLibrary>
   notify: (message: string) => void
+  dragOut: (id: string) => void
 }) {
+  const press = useRef<{ x: number; y: number; meme: Meme } | null>(null)
+  const suppressClick = useRef(false)
+
   return (
     <>
       <nav className="folders" aria-label="表情分类" onWheel={event => {
@@ -32,9 +36,28 @@ function PreviewGrid({ library, notify }: {
       </nav>
       <div className="meme-grid" key={library.category}>
         {library.memes.map(meme => (
-          <button key={meme.id} title={`${meme.title} · ${meme.category}`}
-            onClick={() => invoke('copy_meme_to_clipboard', { id: meme.id })
-              .then(() => notify('已复制到剪贴板'), notify)}>
+          <button key={meme.id} title={`${meme.title} · 点击复制 / 拖出发送`}
+            onPointerDown={event => {
+              if (event.button !== 0) return
+              suppressClick.current = false
+              press.current = { x: event.screenX, y: event.screenY, meme }
+              event.currentTarget.setPointerCapture(event.pointerId)
+            }}
+            onPointerMove={event => {
+              const start = press.current
+              if (!start || !(event.buttons & 1)) return
+              if (Math.hypot(event.screenX - start.x, event.screenY - start.y) < 5) return
+              suppressClick.current = true
+              press.current = null
+              event.currentTarget.releasePointerCapture(event.pointerId)
+              dragOut(start.meme.id)
+            }}
+            onLostPointerCapture={() => { press.current = null }}
+            onClick={event => {
+              if (suppressClick.current && event.detail !== 0) return
+              void invoke('copy_meme_to_clipboard', { id: meme.id })
+                .then(() => notify('已复制到剪贴板'), notify)
+            }}>
             <img src={imageSrc(meme)}
               alt={meme.title} draggable={false} loading="lazy" decoding="async" />
           </button>
@@ -48,14 +71,6 @@ function PreviewGrid({ library, notify }: {
       </div>
     </>
   )
-}
-
-async function openMain() {
-  const main = await Window.getByLabel('main')
-  if (!main) throw new Error('请从托盘打开主界面')
-  await main.show()
-  await main.unminimize()
-  await main.setFocus()
 }
 
 type OrbAnchor = {
@@ -80,6 +95,8 @@ export function FloatWindow() {
   const menu = useRef<Promise<Menu> | null>(null)
   const press = useRef<{ x: number; y: number } | null>(null)
   const suppressClick = useRef(false)
+  const draggingOut = useRef(false)
+  const expandedAt = useRef(0)
 
   const identifying = library.images.some(image => library.recognizing.has(image.id))
   const status = notice || (identifying ? 'AI 正在识别分类…' : '')
@@ -93,6 +110,21 @@ export function FloatWindow() {
 
   function showError(error: unknown) {
     notify(String(error))
+  }
+
+  function collapse() {
+    setExpanded(false)
+    setHovered(false)
+  }
+
+  function dragOut(id: string) {
+    draggingOut.current = true
+    void invoke('start_meme_drag', { id })
+      .finally(() => { draggingOut.current = false })
+      .then(async dropped => {
+        if (dropped || !(await getCurrentWindow().isFocused())) collapse()
+      })
+      .catch(showError)
   }
 
   async function placeOrb(reason: 'restore' | 'drag' | 'reset') {
@@ -143,8 +175,28 @@ export function FloatWindow() {
       y: Math.max(area.position.y, Math.min(anchor.y, bottom)),
       width: size.width,
       height: size.height,
+    }).then(() => {
+      if (mode === 'panel') return getCurrentWindow().setFocus()
     }).catch(showError)
   }, [anchor, mode, handle, moving])
+
+  useEffect(() => {
+    if (!expanded || !isTauri()) return
+    expandedAt.current = Date.now()
+    const listener = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+      if (focused || draggingOut.current || Date.now() - expandedAt.current < 150) return
+      if (document.activeElement?.tagName === 'SELECT') return
+      collapse()
+    })
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !draggingOut.current) collapse()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      void listener.then(unlisten => unlisten())
+    }
+  }, [expanded])
 
   function imported(meme: ImportedMeme) {
     if (meme.deduplicated) notify('表情已存在')
@@ -168,7 +220,8 @@ export function FloatWindow() {
   }
 
   function showMain() {
-    void openMain().catch(showError)
+    collapse()
+    void invoke('open_main_window').catch(showError)
   }
 
   useEffect(() => {
@@ -213,11 +266,11 @@ export function FloatWindow() {
         notify(meme.aiStatus === 'done' ? `已归类至 ${meme.category}` : `分类失败：${meme.aiError}`)
       }),
       listen('float:toggle', ({ visible }) => {
-        if (!visible) return setExpanded(false)
+        if (!visible) return collapse()
         void invoke('attach_drop_target').catch(showError)
       }),
       listen('float:reset', () => {
-        setExpanded(false)
+        collapse()
         void placeOrb('reset').catch(showError)
       }),
       listen('drag:hover', ({ active }) => setHighlight(active)),
@@ -242,10 +295,10 @@ export function FloatWindow() {
       {expanded && (
         <header>
           <strong>表情库</strong>
+          <button title="打开主界面" onClick={showMain}><AppstoreOutlined /> 主界面</button>
           <button title="从剪贴板导入" onClick={paste}><SnippetsOutlined /> 剪贴板导入</button>
           <button title="刷新目录" onClick={rescan}><ReloadOutlined /></button>
-          <button title="打开主界面" onClick={showMain}><AppstoreOutlined /></button>
-          <button title="收起" onClick={() => setExpanded(false)}><DownOutlined /></button>
+          <button title="收起" onClick={collapse}><DownOutlined /></button>
         </header>
       )}
       {question && (
@@ -274,7 +327,8 @@ export function FloatWindow() {
           </footer>
         </section>
       )}
-      {expanded && <PreviewGrid library={library} notify={notify} />}
+      {expanded && <PreviewGrid library={library} notify={notify} dragOut={dragOut} />}
+      {expanded && <footer>点击复制 · 拖到聊天窗发送</footer>}
       {!expanded && !question && (
         <button className="ball" title={notice || '展开预览 · 拖动移位 · 右键菜单'}
           onPointerDown={event => {

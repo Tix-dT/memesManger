@@ -4,15 +4,18 @@
 
 ## 运行与验收
 
-### Windows 原生拖出（步骤 3 后端已完成）
+### 运行 Windows x64 便携版
 
-已注册 `start_meme_drag({ id })` 和 `open_main_window()`。步骤 4 需按[接口契约](docs/CONTRACT.md#tauri-commands)接入悬浮窗展开面板。下方拖入版压缩包不含新命令。
+从系统托盘退出旧版。将 `src-tauri/target/x86_64-pc-windows-gnu/release/memes-manager-ai-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
 
-接入后，将 PNG 和 GIF 拖到微信、QQ、浏览器上传区或桌面，核对首帧预览、原文件和 GIF 动画。目标接收后应计次一次并刷新最近使用时间。按 Esc、拖回主窗或悬浮窗应不计次、不重复入库。隐藏或最小化主窗后点「打开主界面」，主窗应恢复并获得焦点。
+### 悬浮窗展开面板验收
 
-### 运行拖入版
-
-从系统托盘退出旧版。把 `memes-manager-drop-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+1. **拖入与复制**　在「软件设置」开启悬浮窗，将 PNG 和 GIF 拖入悬浮球。单击球或右键选「展开预览」，检查顶部按钮、分类、四列网格和底部提示。单击表情或按住左键移动不足 5px 后松手，应提示「已复制到剪贴板」，面板保持展开。
+2. **拖出发送**　按住表情向外移动至少 5px，分别拖到微信、QQ、浏览器上传区或桌面。拖动中面板应保持展开，检查首帧预览。目标接收原文件后面板立即收起，GIF 保留动画，剪贴板不变。在库根目录 `memes.json` 核对该图的 `useCount` 只加一、`lastUsedAt` 更新。聊天消息是否还需点发送由目标应用决定。
+3. **取消拖放**　拖动中按 Esc、拖回主窗或悬浮窗，均不应复制、计次或重复入库。拖放结束时悬浮窗仍有焦点则保留面板，已失焦则收起。
+4. **主界面入口**　最小化主窗后点面板顶部「主界面」，面板立即收起，主窗恢复并获得焦点。关闭主窗使其驻留托盘，再右键悬浮球选「打开主界面」，应同样恢复并聚焦。
+5. **失焦与贴边**　右键展开预览，菜单关闭时面板应保持展开。等约 150ms 后点击其他窗口，再展开并按 Esc，两次均应收起。左右贴边时，移开鼠标，待询问和提示结束，约 600ms 后应留下 12px 把手。
+6. **AI 询问和提示**　开启「弹窗询问」，向展开面板拖入新图，打开「手动分类」下拉框，应能完成选择。再向悬浮球拖入新图，在独立询问和状态提示期间分别切换窗口或按 Esc，询问应保留，提示应按原时长显示。
 
 ### Windows 原生拖入验收
 
@@ -61,7 +64,7 @@
 | 入口 | 功能 |
 | --- | --- |
 | 主界面 | 表情库、分类管理、快捷短语、软件设置，支持多选导入、编辑、筛选、复制和手动识别 |
-| 悬浮窗 | 拖动定位、左右贴边收起、悬停或拖图唤出、托盘重置位置、拖放和剪贴板入库、分类预览、导入后询问、静默自动分类或仅保存 |
+| 悬浮窗 | 拖动定位、左右贴边收起、悬停或拖图唤出、托盘重置位置、拖入和剪贴板入库、分类预览、单击复制、拖出原图、打开主界面、拖放成功或失焦时自动收起、Esc 收起、导入后询问、静默自动分类或仅保存 |
 | 快捷面板 | 两组可修改的全局快捷键、表情和短语搜索、最多九项候选、随机抽取、自动粘贴与直发 |
 | 系统托盘 | 主窗关闭后驻留，控制三个窗口、剪贴板导入、打开图片目录、退出应用。启动时按保存的设置应用悬浮窗显隐和 Windows 登录自启 |
 
@@ -100,9 +103,10 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-wi
 ```bash
 pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu
 cd src-tauri/target/x86_64-pc-windows-gnu/release
-python3 -m zipfile -c memes-manager-drop-windows-x64.zip memes-manager.exe WebView2Loader.dll
+python3 -m zipfile -c memes-manager-ai-windows-x64.zip memes-manager.exe WebView2Loader.dll
+python3 -m zipfile -t memes-manager-ai-windows-x64.zip
 ```
 
 产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时保留 exe 和 DLL 两个文件。无需安装 Windows Rust。
 
-拖出后端已通过 Rust 格式、Windows GNU Clippy、TypeScript 类型检查和 Vite 生产构建。本步未重新打包或运行行为测试。
+本版已通过 TypeScript、Vite、Rust 格式、Windows GNU Clippy 和 Tauri 发布构建。已核对 340×420 面板静态截图，确认压缩包只含上述两个文件且与构建产物逐字节一致。Windows 桌面交互由用户验收。

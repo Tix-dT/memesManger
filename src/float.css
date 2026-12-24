@@ -129,6 +129,10 @@
   gap: 6px;
 }
 
+.panel header {
+  white-space: nowrap;
+}
+
 .panel strong {
   margin: 0 auto 0 4px;
   font-size: 17px;
@@ -201,6 +205,11 @@
   background: #f4f6fa;
   aspect-ratio: 1;
   overflow: hidden;
+  cursor: grab;
+}
+
+.meme-grid button:active {
+  cursor: grabbing;
 }
 
 .meme-grid button:hover {
@@ -246,6 +255,21 @@
   box-sizing: border-box;
   max-height: 92px;
   overflow-y: auto;
+}
+
+.panel > footer {
+  margin-top: 8px;
+  text-align: center;
+  color: #50617a;
+  font-size: 12px;
+}
+
+.panel:has(output) > footer {
+  visibility: hidden;
+}
+
+.panel output {
+  bottom: 5px;
 }
 
 .toast {

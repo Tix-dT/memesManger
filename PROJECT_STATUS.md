@@ -1,10 +1,14 @@
-# 表情管家 · 聊天表情原图导入
+# 表情管家 · AI 动图识别
 
 2026-12-24 · Windows x64 发布版。功能验收由用户在 Windows 桌面完成。接口和默认值见 [接口契约](docs/CONTRACT.md)，各步记录见 [实施历史](docs/PROJECT_HISTORY.md)。
 
 ## 运行与验收
 
 从系统托盘退出旧版。把 `memes-manager-images-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+
+### AI 动图识别验收
+
+在表情库中选择一张结尾有动作反转或新字幕的 GIF，手动 AI 识别。核对标题、标签及描述能否反映动画含义，确认原图仍可播放。静默自动导入也使用同一套抽帧和拼图逻辑。
 
 ### 聊天表情原图导入验收
 

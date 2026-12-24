@@ -39,3 +39,7 @@
 ## 2026-12-24 · 聊天表情原图导入
 
 拖入、选择文件、直链和剪贴板原图按内容识别，入库时修正缺失或错误的后缀，增加 JFIF、APNG、BMP。剪贴板优先读取 GIF、WebP 和 APNG 数据。TypeScript、Vite、Rust 格式、Windows GNU Clippy、Tauri 发布构建和 ZIP 完整性检查通过。微信、QQ 拖入与复制由用户按[聊天表情原图导入验收](../PROJECT_STATUS.md#聊天表情原图导入验收)确认。
+
+## 2026-12-24 · GIF 时间采样与拼图
+
+手动和自动分类共用 GIF 播放时间采样，长动画动态调整间隔。多帧合成一张 JPEG 并附阅读顺序与动作识别提示。Windows GNU Clippy 通过，分类效果由用户按[动图识别验收](../PROJECT_STATUS.md#ai-动图识别验收)确认。

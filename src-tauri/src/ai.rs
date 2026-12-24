@@ -28,37 +28,100 @@ struct Classification {
     description: String,
 }
 
-fn image_url(path: &Path) -> Result<String, String> {
-    let image = match crate::scan::image_format(path) {
-        Some(image::ImageFormat::Gif) => {
-            let file = fs::File::open(path).map_err(message)?;
-            let mut frames = GifDecoder::new(BufReader::new(file))
-                .map_err(message)?
-                .into_frames();
-            let mut frame = frames
-                .next()
-                .ok_or("GIF 没有可用帧")?
-                .map_err(message)?
-                .into_buffer();
-            loop {
-                let first = frame.get_pixel(0, 0);
-                let mut variation = frame
-                    .pixels()
-                    .filter(|pixel| pixel[3] > 16 && *pixel != first);
-                if variation.nth(frame.pixels().len() / 100).is_some() {
-                    break;
-                }
-                match frames.next() {
-                    Some(next) => frame = next.map_err(message)?.into_buffer(),
-                    None => break,
-                }
-            }
-            DynamicImage::ImageRgba8(frame)
-        }
-        _ => image::open(path).map_err(message)?,
+struct ImagePreview {
+    url: String,
+    frame_count: u32,
+    columns: u32,
+}
+
+fn gif_grid(reader: BufReader<fs::File>) -> Result<(DynamicImage, u32, u32), String> {
+    let thumbnail = |buffer: RgbaImage| match buffer.width().max(buffer.height()) {
+        0..=384 => buffer,
+        _ => DynamicImage::ImageRgba8(buffer)
+            .thumbnail(384, 384)
+            .into_rgba8(),
     };
-    let scaled = match image.width().max(image.height()) > 768 {
-        true => image.thumbnail(768, 768),
+    let mut samples: Vec<(u64, u64, RgbaImage)> = Vec::new();
+    let mut elapsed = 0_u64;
+    let mut interval = 100_u64;
+    let mut tail = None;
+
+    let mut decoded = GifDecoder::new(reader)
+        .map_err(message)?
+        .into_frames()
+        .peekable();
+    while let Some(frame) = decoded.next() {
+        let frame = frame.map_err(message)?;
+        if samples.is_empty() && decoded.peek().is_none() {
+            return Ok((DynamicImage::ImageRgba8(frame.into_buffer()), 1, 1));
+        }
+        let duration = match frame.delay().numer_denom_ms().0 {
+            0 => 100,
+            ms => u64::from(ms),
+        };
+        let buffer = frame.into_buffer();
+        let first = buffer.get_pixel(0, 0);
+        let mut variation = buffer.pixels().filter(|p| p[3] > 16 && *p != first);
+        if variation.nth(buffer.pixels().len() / 100).is_none() {
+            if !samples.is_empty() {
+                elapsed += duration;
+            }
+            continue;
+        }
+
+        let start = elapsed;
+        elapsed += duration;
+        // 加倍间隔时，旧采样中仍包含新时间点的帧可以直接复用。
+        while elapsed > 30 * interval {
+            interval *= 2;
+            samples.retain(|(from, to, _)| from.next_multiple_of(interval) < *to);
+        }
+        if start.next_multiple_of(interval) >= elapsed {
+            tail = Some(buffer);
+            continue;
+        }
+        tail = None;
+        samples.push((start, elapsed, thumbnail(buffer)));
+    }
+
+    let mut frames: Vec<_> = samples.into_iter().map(|(_, _, frame)| frame).collect();
+    if let Some(buffer) = tail {
+        frames.push(thumbnail(buffer));
+    }
+    frames.dedup();
+    let count = frames.len() as u32;
+    let first = frames.first().ok_or("GIF 没有可用帧")?;
+    let columns = (count - 1).isqrt() + 1;
+    let rows = count.div_ceil(columns);
+    let (width, height) = first.dimensions();
+    let mut grid = RgbaImage::from_pixel(
+        (width + 4) * columns - 4,
+        (height + 4) * rows - 4,
+        Rgba([255; 4]),
+    );
+    for (index, frame) in frames.iter().enumerate() {
+        let x = (index as u32 % columns) * (width + 4);
+        let y = (index as u32 / columns) * (height + 4);
+        imageops::overlay(&mut grid, frame, x.into(), y.into());
+    }
+    Ok((DynamicImage::ImageRgba8(grid), count, columns))
+}
+
+fn image_preview(path: &Path) -> Result<ImagePreview, String> {
+    let reader = image::ImageReader::open(path)
+        .map_err(message)?
+        .with_guessed_format()
+        .map_err(message)?;
+    let (image, frame_count, columns) = match reader.format() {
+        Some(image::ImageFormat::Gif) => gif_grid(reader.into_inner())?,
+        _ => (reader.decode().map_err(message)?, 1, 1),
+    };
+    let limit = match frame_count {
+        1 => 768,
+        _ => 1536,
+    };
+    let scaled = match image.width().max(image.height()) > limit {
+        true => image.thumbnail(limit, limit),
         false => image,
     };
     let rgb = match scaled.color().has_alpha() {
@@ -73,7 +136,11 @@ fn image_url(path: &Path) -> Result<String, String> {
     JpegEncoder::new_with_quality(&mut jpeg, 80)
         .encode_image(&rgb)
         .map_err(message)?;
-    Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg)))
+    Ok(ImagePreview {
+        url: format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg)),
+        frame_count,
+        columns,
+    })
 }
 
 impl Settings {
@@ -145,21 +212,28 @@ impl AiConnection {
         categories: Vec<String>,
         prompt: String,
     ) -> Result<Classification, String> {
-        let url = async_runtime::spawn_blocking(move || image_url(Path::new(&path)))
+        let preview = async_runtime::spawn_blocking(move || image_preview(Path::new(&path)))
             .await
             .map_err(message)??;
-        let instruction = format!(
+        let mut instruction = format!(
             "识别表情图并直接调用 classify_meme。若不支持工具，只输出同结构的 JSON 对象。\n\
              category 优先复用已有分类，只有都不匹配时才新建简洁、合法的 Windows 中文文件夹名。已有分类：{}。\n\
              title 用好搜的 2~12 字中文标题，tags 为常用中文情绪或梗标签数组，keywords_en 为常用英文搜索词数组，description 简述画面和使用场景。\n{}",
             json!(categories), prompt
         );
+        if preview.frame_count > 1 {
+            instruction.push_str(&format!(
+                "\n这是同一张 GIF 按播放时间抽取的 {} 帧，每行最多 {} 帧，从左到右、从上到下阅读，末行空位忽略。\
+                 请结合动作、表情和字幕的前后变化及反转，判断聊天意图。只为整段动画分类一次，标题和标签不要描述拼图布局。",
+                preview.frame_count, preview.columns
+            ));
+        }
         let reply = self
             .completion(json!({
                 "model": self.ai_model,
                 "messages": [{"role": "user", "content": [
                     {"type": "text", "text": instruction},
-                    {"type": "image_url", "image_url": {"url": url}}
+                    {"type": "image_url", "image_url": {"url": preview.url}}
                 ]}],
                 "tools": [{"type": "function", "function": {
                     "name": "classify_meme",

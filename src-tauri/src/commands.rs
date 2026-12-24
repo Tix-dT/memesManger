@@ -160,15 +160,15 @@ pub fn list_memes(state: State<AppState>, filter: Option<MemeFilter>) -> Vec<Mem
         .as_ref()
         .and_then(|f| f.query.as_deref())
         .unwrap_or_default()
-        .trim()
         .to_lowercase();
+    let terms: Vec<_> = query.split_whitespace().collect();
     state
         .lock()
         .unwrap()
         .memes
         .iter()
         .filter(|meme| category.is_none_or(|name| &meme.category == name))
-        .filter(|meme| meme.search.matches(&[&query]))
+        .filter(|meme| meme.search.matches(&terms))
         .cloned()
         .collect()
 }

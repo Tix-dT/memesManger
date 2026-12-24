@@ -37,7 +37,7 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | AiConnection | `aiBaseUrl, aiApiKey, aiModel` 三个字符串，可测试未保存的输入。 |
 | SyncReport | `{ added: number, updated: number, removed: number }`，均为表情条数，移动计入 updated。 |
 | Category | `{ name: string, count: number }`，含空目录，未分类排第一。 |
-| MemeFilter | `{ category?: string, query?: string }`，按分类名精确匹配，按小写原文、全拼或首字母包含匹配。两项同时传时取交集。 |
+| MemeFilter | `{ category?: string, query?: string }`。`category` 按分类名精确匹配。`query` 忽略大小写，按空白分词，每个词都须命中文件名、标题、分类、标签、关键词或描述的原文、全拼或首字母之一。空查询或仅含空白时匹配全部。两项同时传时取交集。 |
 | ImportedMeme | 在 `Meme` 顶层增加 `deduplicated: boolean`。命中全库 SHA-256 时返回已有记录并标记 true，不复制或移动，不重复发导入事件。该标记不持久化。 |
 | ImportReport | `{ imported: ImportedMeme[], failed: { path: string, error: string }[] }`，按输入顺序分别返回成功项和失败项。 |
 

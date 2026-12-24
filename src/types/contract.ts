@@ -1,6 +1,7 @@
 export type AiStatus = 'pending' | 'running' | 'done' | 'failed'
 export type AiMode = 'ask' | 'auto' | 'off'
 export type ChatSendKey = 'Enter' | 'Ctrl+Enter'
+export type MemeSort = 'smart' | 'recent' | 'frequency' | 'count' | 'newest'
 
 export interface MemeMeta {
   id: string
@@ -13,6 +14,7 @@ export interface MemeMeta {
   aiStatus: AiStatus
   aiError: string | null
   useCount: number
+  useFrequency: number
   lastUsedAt: string | null
   createdAt: string
   updatedAt: string
@@ -31,6 +33,7 @@ export interface Phrase {
   keywords: string[]
   variants: string[]
   useCount: number
+  useFrequency: number
   lastUsedAt: string | null
   createdAt: string
   updatedAt: string
@@ -43,6 +46,7 @@ export interface PhraseResult extends Phrase {
 
 export interface Settings {
   quickHotkey: string
+  quickNoActivate: boolean
   clipboardHotkey: string
   phrasePrefix: string
   instantSendKey: string
@@ -81,6 +85,7 @@ export interface Category {
 export interface MemeFilter {
   category?: string
   query?: string
+  sort?: MemeSort
 }
 
 export interface ImportedMeme extends Meme {
@@ -138,6 +143,7 @@ export interface Commands {
   execute_quick_phrase: Command<Execute, void>
   reload_global_shortcuts: Command<NoArgs, void>
   hide_quick_window: Command<NoArgs, void>
+  focus_quick_window: Command<NoArgs, void>
 
   // Step 6
   classify_meme_with_ai: Command<ById, Meme>
@@ -157,7 +163,9 @@ export interface Events {
   'phrase:changed': Phrase[]
   'library:synced': SyncReport
   'settings:changed': Settings
-  'quick:open': { mode: 'meme' | 'phrase' }
+  'quick:open': { mode: 'meme' | 'phrase'; noActivate: boolean }
+  'quick:close': null
+  'quick:key': { key: string; code: string; alt: boolean; shift: boolean }
   'float:toggle': { visible: boolean }
   'float:reset': null
 }

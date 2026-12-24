@@ -1,12 +1,13 @@
 import { MessageOutlined, PictureOutlined, SearchOutlined } from '@ant-design/icons'
-import { convertFileSrc, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  executeQuickMeme, executeQuickPhrase, hideQuickWindow, invoke, listen, searchMemes, searchPhrases,
+  executeQuickMeme, executeQuickPhrase, focusQuickWindow, hideQuickWindow, invoke, listen,
+  searchMemes, searchPhrases,
 } from './api'
-import { libraryEvents } from './library'
-import type { Meme, PhraseResult, Settings } from './types/contract'
+import { imageSrc, libraryEvents } from './library'
+import type { Events, Meme, PhraseResult, Settings } from './types/contract'
 import './quick.css'
 
 type Candidate = Meme | PhraseResult
@@ -14,10 +15,12 @@ type QuickSettings = Pick<Settings, 'phrasePrefix' | 'instantSendKey' | 'autoPas
 
 export function QuickWindow() {
   const input = useRef<HTMLInputElement>(null)
+  const candidates = useRef<HTMLDivElement>(null)
   const [settings, setSettings] = useState<QuickSettings>({
     phrasePrefix: '/', instantSendKey: '\\', autoPaste: true,
   })
   const [visible, setVisible] = useState(false)
+  const [noActivate, setNoActivate] = useState(false)
   const [text, setText] = useState('')
   const [composing, setComposing] = useState(false)
   const [results, setResults] = useState<Candidate[]>([])
@@ -34,27 +37,28 @@ export function QuickWindow() {
     setError(String(reason))
   }
 
-  function hide() {
-    setVisible(false)
-    void hideQuickWindow().catch(showError)
-  }
+  const open = useEffectEvent((payload: Events['quick:open']) => {
+    setNoActivate(payload.noActivate)
+    setText(payload.mode === 'phrase' ? settings.phrasePrefix : '')
+    setComposing(false)
+    setVisible(true)
+  })
+
+  const onQuickKey = useEffectEvent((payload: Events['quick:key']) => {
+    if (visible && noActivate) handleKey(payload)
+  })
+
+  const onFocusChanged = useEffectEvent((focused: boolean) => {
+    if (!noActivate && !focused) setVisible(false)
+  })
 
   useEffect(() => {
     if (!isTauri()) return
-    function open() {
-      setVisible(true)
-      setText('')
-      setComposing(false)
-      setActive(0)
-      setError('')
-      input.current!.focus()
-    }
     const listeners = [
-      listen('quick:open', open),
-      getCurrentWindow().onFocusChanged(({ payload }) => {
-        setVisible(payload)
-        if (payload) input.current!.focus()
-      }),
+      listen('quick:open', payload => open(payload)),
+      listen('quick:close', () => setVisible(false)),
+      listen('quick:key', payload => onQuickKey(payload)),
+      getCurrentWindow().onFocusChanged(({ payload }) => onFocusChanged(payload)),
       listen('settings:changed', setSettings),
     ]
     void invoke('get_settings').then(setSettings, showError)
@@ -62,6 +66,10 @@ export function QuickWindow() {
       for (const listener of listeners) void listener.then(unlisten => unlisten())
     }
   }, [])
+
+  useLayoutEffect(() => {
+    if (visible && !noActivate) input.current!.focus()
+  }, [visible, noActivate])
 
   useEffect(() => {
     if (!visible) return
@@ -86,6 +94,7 @@ export function QuickWindow() {
   }, [visible, phrases])
 
   useLayoutEffect(() => {
+    candidates.current!.scrollTop = 0
     setActive(0)
     setLoading(true)
     setError('')
@@ -95,7 +104,7 @@ export function QuickWindow() {
     let cancelled = false
     const search = phrases ? searchPhrases : searchMemes
     const timer = window.setTimeout(() => {
-      void search(query, 9).then(items => {
+      void search(query).then(items => {
         if (cancelled) return
         setResults(items)
         setLoading(false)
@@ -114,32 +123,37 @@ export function QuickWindow() {
     }
   }, [visible, composing, phrases, query, revision])
 
-  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing || composing || event.nativeEvent.keyCode === 229) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      hide()
-      return
+  function handleKey({ key, code, alt, shift }: Events['quick:key'], repeat = false) {
+    if (key === 'Escape') {
+      void hideQuickWindow().catch(showError)
+      return true
     }
-    if (event.ctrlKey || event.metaKey) return
 
     function select(index: number, instantSend: boolean) {
-      event.preventDefault()
-      if (event.repeat) return
+      if (repeat) return true
       // 连续输入关键词和直发键时，只执行本次搜索的结果。
       if (loading) {
         pending.current = { index, instantSend }
-        return
+        return true
       }
       if (results[index]) execute(results[index], instantSend)
+      return true
     }
 
-    if (!event.altKey && event.key === settings.instantSendKey) return select(active, true)
-    if (!event.shiftKey && (event.altKey || !query) && /^Digit[1-9]$/.test(event.code)) {
-      return select(Number(event.code.slice(-1)) - 1, false)
+    if (!alt && key === settings.instantSendKey) return select(active, true)
+    if (!shift && (alt || !query) && /^Digit[1-9]$/.test(code)) {
+      return select(Number(code.slice(-1)) - 1, false)
     }
-    if (event.altKey) return
-    if (event.key === 'Enter') return select(active, event.shiftKey)
+    if (alt) return false
+    if (key === 'Enter') return select(active, shift)
+    if (noActivate && key === 'Backspace') {
+      setText(value => value.slice(0, -1))
+      return true
+    }
+    if (noActivate && key.length === 1) {
+      setText(value => value + key)
+      return true
+    }
 
     const offsets: Record<string, number> = {
       ArrowUp: phrases ? -1 : -3,
@@ -147,11 +161,32 @@ export function QuickWindow() {
       ArrowLeft: phrases ? 0 : -1,
       ArrowRight: phrases ? 0 : 1,
     }
-    const offset = offsets[event.key]
-    if (!offset) return
-    event.preventDefault()
-    if (!loading && results[active + offset]) setActive(active + offset)
+    const offset = offsets[key]
+    if (!offset) return false
+    const next = active + offset
+    if (!loading && results[next]) {
+      setActive(next)
+      document.getElementById(`candidate-${next}`)!.scrollIntoView({ block: 'nearest' })
+    }
+    return true
   }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || composing || event.nativeEvent.keyCode === 229) return
+    if (event.ctrlKey || event.metaKey) return
+    if (handleKey({
+      key: event.key, code: event.code, alt: event.altKey, shift: event.shiftKey,
+    }, event.repeat)) event.preventDefault()
+  }
+
+  const searchProps = {
+    role: 'combobox',
+    'aria-label': '搜索表情或快捷短语',
+    'aria-controls': 'candidates',
+    'aria-expanded': visible,
+    'aria-autocomplete': 'list',
+    'aria-activedescendant': results.length ? `candidate-${active}` : undefined,
+  } as const
 
   return (
     <div className="quick" onMouseDown={event => {
@@ -159,41 +194,58 @@ export function QuickWindow() {
     }}>
       <header>
         <SearchOutlined />
-        <input ref={input} role="combobox" aria-label="搜索表情或快捷短语"
-          aria-controls="candidates" aria-expanded={visible} aria-autocomplete="list"
-          aria-activedescendant={results.length ? `candidate-${active}` : undefined}
-          placeholder={`搜索表情，输入 ${settings.phrasePrefix} 切换快捷短语`}
-          autoComplete="off" spellCheck={false} value={text}
-          onChange={event => setText(event.target.value)}
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
-          onKeyDown={onKeyDown} />
+        {noActivate && visible ? (
+          <div {...searchProps} className="quick-typing">
+            {text ? <span>{text}</span> : `直接敲拼音或首字母搜索，输入 ${settings.phrasePrefix} 切换快捷短语`}
+          </div>
+        ) : (
+          <input {...searchProps} ref={input}
+            placeholder={`搜索表情，输入 ${settings.phrasePrefix} 切换快捷短语`}
+            autoComplete="off" spellCheck={false} value={text}
+            onChange={event => setText(event.target.value)}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={() => setComposing(false)}
+            onKeyDown={onKeyDown} />
+        )}
         {phrases && <span className="quick-mode"><MessageOutlined /> 快捷短语</span>}
+        {noActivate && (
+          <button className="quick-ime" title="切换到输入法模式打汉字（原窗口会暂时失焦）"
+            onClick={() => focusQuickWindow().then(() => setNoActivate(false), showError)}>
+            输入法
+          </button>
+        )}
         <kbd>Esc</kbd>
       </header>
 
-      <div id="candidates" role="listbox" aria-label={phrases ? '快捷短语' : '表情'} aria-busy={loading}
+      <div ref={candidates} id="candidates" role="listbox" aria-label={phrases ? '快捷短语' : '表情'} aria-busy={loading}
         className={phrases ? 'quick-phrases' : 'quick-memes'}>
         {results.map((item, index) => (
-          <button key={item.id} id={`candidate-${index}`} role="option" tabIndex={-1}
-            aria-selected={active === index} disabled={loading}
-            onMouseMove={() => setActive(index)}
-            onClick={() => execute(item, false)}>
-            <kbd>{index + 1}</kbd>
-            {'filePath' in item ? (
-              <>
-                <img src={`${convertFileSrc(item.filePath)}?v=${item.sha256}`} alt="" draggable={false} />
-                <strong title={item.title}>{item.title}</strong>
-                <span title={item.category}>{item.category}</span>
-              </>
-            ) : (
-              <>
-                <strong title={item.title}>{item.title}</strong>
-                <span title={item.preview}>{item.preview}</span>
-                {item.variantCount > 1 && <small>随机 {item.variantCount} 条</small>}
-              </>
+          <Fragment key={item.id}>
+            {index === 9 && (
+              <div className="quick-divider" role="presentation">
+                更多{phrases ? '短语' : '表情'} · 按使用频率排序
+              </div>
             )}
-          </button>
+            <button id={`candidate-${index}`} role="option" tabIndex={-1}
+              aria-selected={active === index} disabled={loading}
+              onMouseMove={() => setActive(index)}
+              onClick={() => execute(item, false)}>
+              {index < 9 && <kbd>{index + 1}</kbd>}
+              {'filePath' in item ? (
+                <>
+                  <img src={imageSrc(item)} loading="lazy" decoding="async" alt="" draggable={false} />
+                  <strong title={item.title}>{item.title}</strong>
+                  <span title={item.category}>{item.category}</span>
+                </>
+              ) : (
+                <>
+                  <strong title={item.title}>{item.title}</strong>
+                  <span title={item.preview}>{item.preview}</span>
+                  {item.variantCount > 1 && <small>随机 {item.variantCount} 条</small>}
+                </>
+              )}
+            </button>
+          </Fragment>
         ))}
         {!loading && !error && !results.length && (
           <div className="quick-empty" role="status">

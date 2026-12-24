@@ -105,6 +105,10 @@ export default function SettingsForm({ settings, showError }: SettingsProps) {
         </div>
       </Card>
       <Card title="快捷面板行为" size="small">
+        <Form.Item name="quickNoActivate" label="不抢占目标窗口焦点" valuePropName="checked"
+          extra="开启后呼出和选图不会让悬浮输入框等软件失焦，可直接敲拼音或首字母搜索；需要打汉字时可在面板右上角临时切换输入法。">
+          <Switch />
+        </Form.Item>
         <div className="setting-pair">
           <Form.Item name="phrasePrefix" label="短语切换前缀" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="instantSendKey" label="直发触发键" rules={[{ required: true }]}><Input maxLength={1} /></Form.Item>

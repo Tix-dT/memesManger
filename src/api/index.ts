@@ -51,6 +51,10 @@ export function hideQuickWindow() {
   return invoke('hide_quick_window')
 }
 
+export function focusQuickWindow() {
+  return invoke('focus_quick_window')
+}
+
 export function classifyMemeWithAi(id: string) {
   return invoke('classify_meme_with_ai', { id })
 }

@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { listen as tauriListen } from '@tauri-apps/api/event'
-import type { Commands, Events, PhraseEdit } from '../types/contract'
+import type { AiConnection, Commands, Events, Meme, PhraseEdit } from '../types/contract'
 
 type ParametersFor<K extends keyof Commands> =
   Commands[K]['args'] extends Record<string, never> ? [] :
@@ -49,4 +49,16 @@ export function reloadGlobalShortcuts() {
 
 export function hideQuickWindow() {
   return invoke('hide_quick_window')
+}
+
+export function classifyMemeWithAi(id: string) {
+  return invoke('classify_meme_with_ai', { id })
+}
+
+export function testAiConnection(connection: AiConnection) {
+  return invoke('test_ai_connection', { connection })
+}
+
+export function onMemeAiUpdated(receive: (meme: Meme) => void) {
+  return listen('meme:ai-updated', receive)
 }

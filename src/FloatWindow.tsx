@@ -2,95 +2,52 @@ import {
   AppstoreOutlined, DownOutlined, PictureOutlined,
   ReloadOutlined, SnippetsOutlined, UploadOutlined,
 } from '@ant-design/icons'
-import { convertFileSrc, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
 import { Menu } from '@tauri-apps/api/menu'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import {
   currentMonitor, getCurrentWindow, LogicalSize, PhysicalPosition, Window,
 } from '@tauri-apps/api/window'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { invoke, listen } from './api'
-import type { Category, ImportedMeme, ImportReport, Meme } from './types/contract'
+import { classifyMemeWithAi, invoke, listen, onMemeAiUpdated } from './api'
+import { batchMessage, editableFields, imageSrc, useLibrary } from './library'
+import type { ImportedMeme, Settings } from './types/contract'
 import './float.css'
 
-const libraryEvents = [
-  'meme:imported', 'meme:updated', 'meme:deleted', 'category:changed', 'library:synced',
-] as const
-
-function PreviewGrid({ notify }: { notify: (message: string) => void }) {
-  const [categories, setCategories] = useState<Category[]>([])
-  const [category, setCategory] = useState('')
-  const [memes, setMemes] = useState<Meme[]>([])
-
-  useEffect(() => {
-    let frame = 0
-    async function load() {
-      const requested = frame
-      const [folders, images] = await Promise.all([invoke('list_categories'), invoke('list_memes')])
-      if (requested !== frame) return
-      setCategories(folders)
-      setCategory(current => folders.some(folder => folder.name === current) ? current : '')
-      setMemes(images)
-    }
-    function refresh() {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => load().catch(notify))
-    }
-    const listeners = libraryEvents.map(event => listen(event, refresh))
-    void Promise.all(listeners).then(refresh, notify)
-    return () => {
-      cancelAnimationFrame(frame)
-      for (const listener of listeners) void listener.then(unlisten => unlisten())
-    }
-  }, [])
-
-  const visible = category ? memes.filter(meme => meme.category === category) : memes
+function PreviewGrid({ library, notify }: {
+  library: ReturnType<typeof useLibrary>
+  notify: (message: string) => void
+}) {
   return (
     <>
       <nav className="folders" aria-label="表情分类" onWheel={event => {
         event.currentTarget.scrollLeft += event.deltaY
       }}>
-        {[{ name: '', count: memes.length }, ...categories].map(folder => (
-          <button key={folder.name} aria-pressed={category === folder.name}
-            title={folder.name || '全部'} onClick={() => setCategory(folder.name)}>
+        {[{ name: '', count: library.images.length }, ...library.categories].map(folder => (
+          <button key={folder.name} aria-pressed={library.category === folder.name}
+            title={folder.name || '全部'} onClick={() => library.setCategory(folder.name)}>
             <span>{folder.name || '全部'}</span> {folder.count}
           </button>
         ))}
       </nav>
-      <div className="meme-grid" key={category}>
-        {visible.map(meme => (
+      <div className="meme-grid" key={library.category}>
+        {library.memes.map(meme => (
           <button key={meme.id} title={`${meme.title} · ${meme.category}`}
             onClick={() => invoke('copy_meme_to_clipboard', { id: meme.id })
               .then(() => notify('已复制到剪贴板'), notify)}>
-            <img src={`${convertFileSrc(meme.filePath)}?v=${meme.sha256}`}
+            <img src={imageSrc(meme)}
               alt={meme.title} draggable={false} loading="lazy" decoding="async" />
           </button>
         ))}
-        {!visible.length && (
+        {!library.memes.length && (
           <div className="empty-library">
             <PictureOutlined />
-            {category ? '此分类暂无表情' : '拖入图片或从剪贴板导入'}
+            {library.category ? '此分类暂无表情' : '拖入图片或从剪贴板导入'}
           </div>
         )}
       </div>
     </>
   )
-}
-
-function importMessage(meme: ImportedMeme) {
-  return meme.deduplicated ? '表情已存在' : '已保存'
-}
-
-function batchMessage(report: ImportReport) {
-  if (!report.imported.length && report.failed.length === 1) return report.failed[0].error
-  if (!report.failed.length && report.imported.length === 1) return importMessage(report.imported[0])
-  const duplicates = report.imported.filter(meme => meme.deduplicated).length
-  const saved = report.imported.length - duplicates
-  return [
-    saved && `已保存 ${saved} 张`,
-    duplicates && `${duplicates} 张已存在`,
-    report.failed.length && `${report.failed.length} 张失败：${report.failed[0].error}`,
-  ].filter(Boolean).join('，')
 }
 
 async function openMain() {
@@ -102,13 +59,22 @@ async function openMain() {
 }
 
 export function FloatWindow() {
-  const [anchor, setAnchor] = useState<PhysicalPosition | null>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [questions, setQuestions] = useState(new Set<string>())
+  const library = useLibrary(showError)
+  const question = library.images.find(image => questions.has(image.id))
+  const anchor = useRef<PhysicalPosition | null>(null)
+  const resize = useRef(Promise.resolve())
   const [highlight, setHighlight] = useState(false)
   const [notice, setNotice] = useState('')
   const noticeTimer = useRef(0)
   const menu = useRef<Promise<Menu> | null>(null)
   const press = useRef<{ x: number; y: number } | null>(null)
   const dragging = useRef(false)
+
+  const identifying = library.images.some(image => library.recognizing.has(image.id))
+  const status = notice || (identifying ? 'AI 正在识别分类…' : '')
+  const mode = expanded ? 'panel' : question ? 'ask' : status ? 'toast' : 'orb'
 
   function notify(message: string) {
     window.clearTimeout(noticeTimer.current)
@@ -120,32 +86,50 @@ export function FloatWindow() {
     notify(String(error))
   }
 
-  async function expand() {
-    dragging.current = false
+  useEffect(() => {
+    if (!isTauri()) return
     const current = getCurrentWindow()
-    const [origin, monitor] = await Promise.all([current.outerPosition(), currentMonitor()])
-    const panel = new LogicalSize(340, 420)
-    if (monitor) {
-      const area = monitor.workArea
-      const size = panel.toPhysical(monitor.scaleFactor).round()
-      await current.setPosition(new PhysicalPosition(
-        Math.max(area.position.x, Math.min(origin.x, area.position.x + area.size.width - size.width)),
-        Math.max(area.position.y, Math.min(origin.y, area.position.y + area.size.height - size.height)),
-      ))
+    async function fitWindow() {
+      dragging.current = false
+      if (mode === 'orb') {
+        if (!anchor.current) return
+        await current.setSize(new LogicalSize(64, 64))
+        await current.setPosition(anchor.current)
+        anchor.current = null
+        return
+      }
+      const origin = anchor.current ?? await current.outerPosition()
+      anchor.current = origin
+      const panel = new LogicalSize(340, mode === 'panel' ? 420 : mode === 'ask' ? 146 : 64)
+      const monitor = await currentMonitor()
+      if (monitor) {
+        const area = monitor.workArea
+        const size = panel.toPhysical(monitor.scaleFactor).round()
+        await current.setPosition(new PhysicalPosition(
+          Math.max(area.position.x, Math.min(origin.x, area.position.x + area.size.width - size.width)),
+          Math.max(area.position.y, Math.min(origin.y, area.position.y + area.size.height - size.height)),
+        ))
+      }
+      await current.setSize(panel)
     }
-    await current.setSize(panel)
-    setAnchor(origin)
+    resize.current = resize.current.then(fitWindow).catch(showError)
+  }, [mode])
+
+  function imported(meme: ImportedMeme) {
+    if (meme.deduplicated) notify('表情已存在')
   }
 
-  async function collapse(origin: PhysicalPosition) {
-    const current = getCurrentWindow()
-    await current.setSize(new LogicalSize(64, 64))
-    await current.setPosition(origin)
-    setAnchor(null)
+  function dismiss(id: string) {
+    setQuestions(items => {
+      if (!items.has(id)) return items
+      const next = new Set(items)
+      next.delete(id)
+      return next
+    })
   }
 
   function paste() {
-    void invoke('import_meme_from_clipboard').then(importMessage).then(notify, showError)
+    void invoke('import_meme_from_clipboard').then(imported, showError)
   }
 
   function dropImage(event: DragEvent) {
@@ -157,7 +141,7 @@ export function FloatWindow() {
     const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/)
     const url = [source, ...links].find(link => link && /^https?:\/\//i.test(link))
     if (!url) return notify('请拖入图片链接')
-    void invoke('import_meme_url', { url }).then(importMessage).then(notify, showError)
+    void invoke('import_meme_url', { url }).then(imported, showError)
   }
 
   function rescan() {
@@ -172,17 +156,47 @@ export function FloatWindow() {
     if (!isTauri()) return
     const current = getCurrentWindow()
     let saveTimer = 0
+    let settings: Settings
+    function syncSettings(next: Settings) {
+      if (next.aiMode !== 'ask' || !next.floatVisible) setQuestions(new Set())
+      if (settings?.floatVisible !== next.floatVisible) {
+        void (next.floatVisible ? current.show() : current.hide()).catch(showError)
+      }
+      settings = next
+    }
+    const ready = invoke('get_settings').then(syncSettings)
     menu.current = Menu.new({
       items: [
-        { text: '展开预览', action: () => expand().catch(showError) },
+        { text: '展开预览', action: () => setExpanded(true) },
         { text: '从剪贴板导入', action: paste },
         { text: '刷新目录', action: rescan },
         { item: 'Separator' },
         { text: '打开主界面', action: showMain },
-        { text: '隐藏悬浮窗', action: () => current.hide().catch(showError) },
+        { text: '隐藏悬浮窗', action: () => invoke('update_settings', {
+          settings: { ...settings, floatVisible: false },
+        }).catch(showError) },
       ],
     })
     const listeners = [
+      listen('settings:changed', syncSettings),
+      listen('meme:imported', async meme => {
+        await ready
+        if (!settings.floatVisible) return
+        if (settings.aiMode === 'ask') {
+          setQuestions(items => new Set(items).add(meme.id))
+          return
+        }
+        notify('已保存')
+      }),
+      listen('meme:deleted', ({ id }) => dismiss(id)),
+      onMemeAiUpdated(meme => {
+        dismiss(meme.id)
+        if (meme.aiStatus === 'pending' || meme.aiStatus === 'running') {
+          setNotice(text => text === '已保存' ? '' : text)
+          return
+        }
+        notify(meme.aiStatus === 'done' ? `已归类至 ${meme.category}` : `分类失败：${meme.aiError}`)
+      }),
       listen('float:toggle', ({ visible }) => visible ? current.show() : current.hide()),
       current.onMoved(({ payload }) => {
         if (!dragging.current) return
@@ -199,7 +213,9 @@ export function FloatWindow() {
         }
         setHighlight(false)
         if (payload.type === 'drop' && payload.paths.length) {
-          void invoke('import_meme_files', { paths: payload.paths }).then(batchMessage).then(notify, showError)
+          void invoke('import_meme_files', { paths: payload.paths }).then(report => {
+            if (report.failed.length || report.imported.some(item => item.deduplicated)) notify(batchMessage(report))
+          }, showError)
         }
       }),
     ]
@@ -212,7 +228,7 @@ export function FloatWindow() {
   }, [])
 
   return (
-    <div className={`float ${anchor ? 'panel' : 'orb'}`} data-highlight={highlight}
+    <div className={`float ${mode}`} data-highlight={highlight}
       onDragOver={event => {
         event.preventDefault()
         event.dataTransfer.dropEffect = 'copy'
@@ -223,21 +239,46 @@ export function FloatWindow() {
         setHighlight(false)
       }}
       onDrop={dropImage}>
-      {anchor ? (
-        <>
-          <header>
-            <strong>表情库</strong>
-            <button title="从剪贴板导入" onClick={paste}><SnippetsOutlined /> 剪贴板导入</button>
-            <button title="刷新目录" onClick={rescan}><ReloadOutlined /></button>
-            <button title="打开主界面" onClick={showMain}><AppstoreOutlined /></button>
-            <button title="收起" onClick={() => collapse(anchor).catch(showError)}><DownOutlined /></button>
-          </header>
-          <PreviewGrid notify={notify} />
-        </>
-      ) : (
+      {expanded && (
+        <header>
+          <strong>表情库</strong>
+          <button title="从剪贴板导入" onClick={paste}><SnippetsOutlined /> 剪贴板导入</button>
+          <button title="刷新目录" onClick={rescan}><ReloadOutlined /></button>
+          <button title="打开主界面" onClick={showMain}><AppstoreOutlined /></button>
+          <button title="收起" onClick={() => setExpanded(false)}><DownOutlined /></button>
+        </header>
+      )}
+      {question && (
+        <section className="ai-question">
+          <img src={imageSrc(question)} alt={question.title} />
+          <div>
+            <b>是否需要 AI 分类？</b>
+            <span title={status || question.title}>{status || question.title}</span>
+          </div>
+          <footer>
+            <button onClick={() => {
+              dismiss(question.id)
+              void classifyMemeWithAi(question.id).catch(showError)
+            }}>AI 分类</button>
+            <select aria-label="手动分类" value="" onChange={event => {
+              const category = event.target.value
+              void invoke('update_meme', { meme: { ...editableFields(question), category } }).then(() => {
+                dismiss(question.id)
+                notify(`已归类至 ${category}`)
+              }, showError)
+            }}>
+              <option value="" disabled>手动分类</option>
+              {library.categories.map(folder => <option key={folder.name}>{folder.name}</option>)}
+            </select>
+            <button onClick={() => dismiss(question.id)}>跳过</button>
+          </footer>
+        </section>
+      )}
+      {expanded && <PreviewGrid library={library} notify={notify} />}
+      {!expanded && !question && (
         <button className="ball" title={notice || '展开预览 · 拖动移位 · 右键菜单'}
           onPointerDown={event => {
-            if (event.button !== 0) return
+            if (event.button !== 0 || mode === 'toast') return
             dragging.current = false
             press.current = { x: event.screenX, y: event.screenY }
             event.currentTarget.setPointerCapture(event.pointerId)
@@ -251,7 +292,7 @@ export function FloatWindow() {
           }}
           onLostPointerCapture={() => { press.current = null }}
           onClick={event => {
-            if (!dragging.current || event.detail === 0) void expand().catch(showError)
+            if (!dragging.current || event.detail === 0) setExpanded(true)
           }}
           onContextMenu={event => {
             event.preventDefault()
@@ -267,7 +308,7 @@ export function FloatWindow() {
           )}
         </button>
       )}
-      {notice && !highlight && <output>{notice}</output>}
+      {status && !question && !highlight && <output title={status}>{status}</output>}
     </div>
   )
 }

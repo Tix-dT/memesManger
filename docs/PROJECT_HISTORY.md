@@ -23,3 +23,7 @@
 ## 2026-12-24 · Step 6
 
 接入单轮 AI 识别、未保存配置的连接测试及三个入库渠道的后台自动分类。连接测试保留 `connection` 入参，成功返回 `elapsedMs` 和 `message`。Rust 格式、Windows GNU 检查、Clippy、调试版构建和 TypeScript 类型检查通过。模型响应、文件移动及搜索由用户按[调试版验收步骤](../PROJECT_STATUS.md#运行与验收)确认。
+
+## 2026-12-24 · Step 7
+
+接入 Ant Design 中文管理后台，支持表情库、分类、快捷短语与软件设置。主界面和悬浮窗共用图库事件订阅，按 AI 事件区分普通入库和正在识别。悬浮窗支持逐张询问、手动归类、跳过和后台识别结果提示。TypeScript 检查和 Vite 构建通过，已检查桌面空库静态截图。Windows 与 AI 联调由用户按[验收步骤](../PROJECT_STATUS.md#运行与验收)确认。

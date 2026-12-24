@@ -57,7 +57,7 @@
   cursor: grabbing;
 }
 
-.orb[data-highlight=true] .ball {
+.float[data-highlight=true] .ball {
   background: #087f69;
   animation: pulse 750ms ease-in-out infinite alternate;
 }
@@ -67,7 +67,7 @@
   to { transform: scale(1.05); box-shadow: 0 0 0 3px #6df4ce; }
 }
 
-.panel {
+.ask, .panel {
   display: flex;
   flex-direction: column;
   width: 100vw;
@@ -78,7 +78,7 @@
   background: linear-gradient(155deg, #edf4ff, white 35%);
 }
 
-.panel[data-highlight=true] {
+.ask[data-highlight=true], .panel[data-highlight=true] {
   box-shadow: inset 0 0 0 3px #14b894;
 }
 
@@ -202,15 +202,90 @@
   color: white;
   text-align: center;
   overflow-wrap: anywhere;
-  pointer-events: none;
+  box-sizing: border-box;
+  max-height: 92px;
+  overflow-y: auto;
 }
 
-.orb output {
-  bottom: 1px;
-  max-width: 60px;
+.toast {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 64px;
+  padding: 4px;
+}
+
+.toast .ball {
+  flex: none;
+  width: 56px;
+  cursor: pointer;
+}
+
+.toast output {
+  position: static;
+  transform: none;
   max-height: 56px;
-  overflow: hidden;
-  padding: 3px 2px;
-  font-size: 11px;
-  line-height: 14px;
+  line-height: 20px;
+  scrollbar-width: thin;
+}
+
+.ai-question {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.panel .ai-question {
+  margin-top: 12px;
+}
+
+.ai-question img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  background: #eff3fb;
+  border-radius: 10px;
+}
+
+.ai-question b {
+  font-size: 16px;
+}
+
+.ai-question span {
+  display: block;
+  color: #50617a;
+  margin-top: 4px;
+  max-height: 36px;
+  line-height: 18px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.ai-question footer {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+}
+
+.ai-question :is(button, select) {
+  height: 34px;
+  border: 1px solid #d7dfed;
+  border-radius: 8px;
+  background: white;
+  padding: 0 14px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ai-question select {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-question button:first-child {
+  background: #245cde;
+  border-color: #245cde;
+  color: white;
 }

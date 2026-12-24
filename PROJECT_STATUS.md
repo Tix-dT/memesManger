@@ -1,6 +1,6 @@
-# 表情管家 · Step 6 / 8
+# 表情管家 · Step 7 / 8
 
-2026-12-24 已接入[单轮 AI 识别和连接测试](docs/CONTRACT.md#step-6--ai)。文件、URL 和剪贴板导入共用后台自动分类。保留 Step 5 的快捷面板和悬浮球，主界面与 AI 交互留到 Step 7。
+2026-12-24 已接入主界面四个管理模块和悬浮窗 AI 分类。沿用 [Step 6 接口](docs/CONTRACT.md#step-6--ai) 与 Windows 调试版。本步只改前端及文档。
 
 ## 运行与验收
 
@@ -14,30 +14,20 @@ pnpm dev
 ./src-tauri/target/x86_64-pc-windows-gnu/debug/memes-manager.exe
 ```
 
-在调试版主窗口按 `Ctrl+Shift+I`，打开 Console。填入支持视觉和工具参数的 OpenAI 兼容服务信息，先测试未保存的配置，成功应显示 `elapsedMs` 和 `message`。
+### 主界面
 
-```js
-const api = await import('/src/api/index.ts')
-const connection = { aiBaseUrl: 'https://示例域名/v1/', aiApiKey: '替换密钥', aiModel: '替换模型名' }
-await api.invoke('test_ai_connection', { connection })
-```
+1. 打开「软件设置」，开启悬浮窗，将 AI 策略改为「仅保存不调用」并保存。在「表情库」多选导入 JPG、PNG、GIF 和 WebP，再试拖放和剪贴板导入。新图应出现在网格中，悬浮窗提示已保存，重复文件不新增。GIF 应播放，单击缩略图后可在聊天框粘贴原图。
+2. 在「分类管理」新建分类，在表情卡片编辑标题、分类、标签和关键词。按分类、中文、拼音或关键词搜索，用「打开文件夹」核对原图路径和分类数量。重命名分类后再删除，图片应移入「未分类」。该默认分类不可改名或删除。用测试图片确认卡片删除会同时删除库内文件。
+3. 展开悬浮球，在资源管理器的 `memes/` 下新增分类、移动、改名或移除图片。约 500 ms 防抖后检查两个窗口的图片和分类数量，再点「刷新目录」核对变化统计。文件监听范围是 `memes/`，直接编辑根目录 JSON 不会触发图片目录监听。
+4. 在「快捷短语」创建一条固定文案和一组随机候选，检查标题、关键词、条数和示例。用快捷面板输入 `/` 加关键词，检查固定与随机选择，再编辑和删除短语。
+5. 在「软件设置」录制两组快捷键并保存，检查新组合能唤起面板和收藏剪贴板。修改短语前缀、直发键、发送键、自动粘贴和延时，核对快捷面板。切换悬浮窗显隐，检查保存后立即生效。开机自启本步只核对 `settings.json` 中的 `autostart`。
 
-将一张 GIF 拖到悬浮球，执行以下代码。若库中已有多张 GIF，可把 `find` 的条件改成指定的文件名。
+### AI 分类联调
 
-```js
-const settings = await api.invoke('get_settings')
-const saveAI = aiMode => api.invoke('update_settings', {
-  settings: { ...settings, ...connection, aiMode, aiPrompt: '请优先按情绪分类' }
-})
-await saveAI('ask')
-const stopAI = await api.listen('meme:ai-updated', meme => console.log(meme.aiStatus, meme))
-const gif = (await api.invoke('list_memes')).find(m => m.relPath.toLowerCase().endsWith('.gif'))
-await api.invoke('classify_meme_with_ai', { id: gif.id })
-```
-
-1. 应依次收到 `pending` 和 `done`。执行 `await api.invoke('open_data_dir')`，核对原动图、文件名、分类目录与 `memes.json` 的 `relPath`。用 `Alt+Space` 搜索新标题首字母或英文关键词，应命中原图。
-2. 执行 `await saveAI('auto')`，分别拖入新图片、导入图片 URL、用 `Alt+Shift+C` 导入剪贴板新图。应先入库再收到分类结果，重复导入同一张图不应重复识别。
-3. 执行 `await api.invoke('update_settings', { settings: { ...settings, ...connection, aiApiKey: '' } })` 后再对同一 ID 手动识别，应返回配置错误并收到 `failed`，原文件位置和标题等字段不变。执行 `await saveAI('ask')` 恢复有效配置，执行 `stopAI()` 取消监听。
+1. 在「软件设置」输入支持视觉和工具参数的 OpenAI 兼容服务地址、API Key 和 Model，先点「测试连接」。使用当前未保存的值，成功显示耗时，失败显示原因。测试连接只验证文本请求。填写分类提示词，选择「弹窗询问」并保存。
+2. 向悬浮球拖入三张不同的新图，逐张尝试「AI 分类」「手动分类」「跳过」。查看缩略图、分类文件夹和主界面状态。手动分类应移动原图，跳过保留原分类。重复导入不再询问。
+3. 选择「静默自动」并保存，分别试文件、剪贴板、图片链接导入。配置有效时由后端逐张识别，悬浮窗显示识别进度和归类结果，主界面的角标、标题、分类与关键词同步更新。目录扫描和去重命中不触发识别。
+4. 选择「仅保存不调用」并保存，导入新图应只提示已保存。点击卡片「AI 识别」仍可手动分类。清空 API Key 并保存后再次手动识别，查看失败原因，核对文件位置不变，随后恢复配置。
 
 ## 实测环境
 
@@ -61,10 +51,11 @@ sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
 pnpm install --frozen-lockfile
 ```
 
-本步通过 TypeScript 类型检查、Rust 格式检查、Windows GNU 检查、Clippy 和调试版构建。功能由用户验收。
+本步通过 TypeScript 类型检查和 Vite 构建，已检查 1080×720 主界面空库静态截图。功能由用户在 Windows 验收。
 
 ```bash
 pnpm exec tsc --noEmit
+pnpm build
 ```
 
 需要重建 Step 6 调试版时执行以下命令。
@@ -83,8 +74,10 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-win
 | 路径 | 用途 |
 | --- | --- |
 | `index.html`、`src/main.tsx`、`src/style.css` | 按 #main、#float、#quick 分流，关闭主窗时隐藏到托盘 |
-| `src/api/index.ts` | 按 Commands、Events 类型封装 invoke 和 listen |
-| `src/FloatWindow.tsx`、`src/float.css` | 64×64 悬浮球、原生菜单、340×420 预览面板和事件订阅 |
+| `src/api/index.ts`、`src/library.ts` | 命令与事件封装、图库同步、AI 识别状态和导入反馈 |
+| `src/MainWindow.tsx`、`src/MemeLibrary.tsx` | 后台导航、整窗拖放、表情筛选、编辑、复制、识别与删除 |
+| `src/Management.tsx`、`src/SettingsForm.tsx` | 分类、短语、快捷键、面板行为和 AI 连接配置 |
+| `src/FloatWindow.tsx`、`src/float.css` | 64×64 悬浮球、原生菜单、340×420 预览面板、分类询问和识别提示 |
 | `src/QuickWindow.tsx`、`src/quick.css` | 680×460 快捷候选面板、输入法与键盘操作、窗口和设置事件 |
 | `src-tauri/tauri.conf.json`、`src-tauri/capabilities/default.json` | 三窗、[本地图片访问范围](https://v2.tauri.app/security/asset-protocol/)、窗口及插件权限 |
 | `src-tauri/src/main.rs`、`src-tauri/icons/icon.ico` | 桌面入口、[系统托盘](https://v2.tauri.app/learn/system-tray/)与图标 |
@@ -94,4 +87,4 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-win
 | `src-tauri/src/ai.rs` | GIF 选帧、JPEG 缩放、OpenAI 兼容请求、分类移动与识别状态 |
 | [接口契约](docs/CONTRACT.md)、[TypeScript](src/types/contract.ts)、[Rust](src-tauri/src/contract.rs) | 存储、命令参数、返回值和事件载荷 |
 
-Step 7 在 `src/api/index.ts` 封装两个 AI 命令，主界面接入设置和表情管理，悬浮窗按 `aiMode` 处理询问、自动分类和跳过。监听 `meme:ai-updated` 区分识别开始与普通入库。
+Step 8 完善系统托盘，联调开机自启插件，完成 Windows 打包与最终验收。

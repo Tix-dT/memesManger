@@ -4,17 +4,175 @@ body {
   user-select: none;
 }
 
-main {
+.dashboard {
   height: 100vh;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  background: #f6f8fc;
-  color: #182740;
-  border-radius: 12px;
 }
 
-h1 {
-  margin: 0 0 12px;
-  font-size: 24px;
+.dashboard .ant-layout-sider {
+  border-right: 1px solid #e4e9f2;
+  padding: 0 10px;
+}
+
+.dashboard .ant-menu-inline {
+  border: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 82px;
+  padding-left: 18px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.brand .anticon {
+  color: #245cde;
+  font-size: 27px;
+}
+
+.dashboard .ant-layout-content {
+  padding: 0 26px 26px;
+  overflow-y: auto;
+}
+
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 82px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f5f7fb;
+}
+
+.section-heading h1 {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 23px;
+}
+
+.filters {
+  margin-bottom: 20px;
+}
+
+.filters .ant-input-affix-wrapper {
+  flex: 1 1 230px;
+}
+
+.dashboard .ant-layout-content > .ant-empty {
+  margin-top: 15vh;
+}
+
+.library-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 14px;
+}
+
+.library-cards .ant-card {
+  min-width: 0;
+}
+
+.library-cards .thumbnail {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: #eaf0f8;
+  cursor: copy;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+}
+
+.thumbnail:hover {
+  outline: 2px solid #427eff;
+  outline-offset: -2px;
+}
+
+.thumbnail img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumbnail .ant-tag {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-cards .ant-tag.truncate {
+  display: block;
+  max-width: 48%;
+  flex: none;
+}
+
+.terms {
+  height: 20px;
+  margin: 6px 0 12px;
+  color: #687790;
+  font-size: 12px;
+}
+
+.drop-target {
+  position: fixed;
+  inset: 12px;
+  z-index: 1100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  border: 2px dashed #245cde;
+  border-radius: 14px;
+  background: #eff5fff2;
+  color: #245cde;
+  font-size: 20px;
+  pointer-events: none;
+}
+
+.folder-icon {
+  margin-right: 10px;
+  color: #eab447;
+}
+
+.settings .ant-card {
+  margin-bottom: 16px;
+}
+
+.settings .ant-card-body {
+  padding: 18px 20px 2px;
+}
+
+.settings .ant-card:last-child {
+  padding-bottom: 18px;
+}
+
+.setting-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+
+.settings .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.settings .ant-input-number {
+  width: 100%;
+}
+
+.settings .ant-alert {
+  overflow-wrap: anywhere;
+  user-select: text;
 }

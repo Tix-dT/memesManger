@@ -8,7 +8,7 @@ Windows 桌面功能由用户按下方清单验收。字段、算法和事件见
 
 ### 运行 Windows x64 便携版
 
-从系统托盘退出旧版。将 `src-tauri/target/x86_64-pc-windows-gnu/release/memes-manager-ai-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+从 [GitHub Releases](https://github.com/Tix-dT/memesManger/releases/tag/v0.1.0) 下载 `memes-manager-0.1.0-windows-x64.zip`。从系统托盘退出旧版，将压缩包完整解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
 
 ### 本版 Windows 桌面验收清单
 
@@ -141,10 +141,10 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-wi
 ```bash
 pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu
 cd src-tauri/target/x86_64-pc-windows-gnu/release
-python3 -m zipfile -c memes-manager-ai-windows-x64.zip memes-manager.exe WebView2Loader.dll
-python3 -m zipfile -t memes-manager-ai-windows-x64.zip
+python3 -m zipfile -c memes-manager-0.1.0-windows-x64.zip memes-manager.exe WebView2Loader.dll ../../../../LICENSE
+python3 -m zipfile -t memes-manager-0.1.0-windows-x64.zip
 ```
 
-产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时保留 exe 和 DLL 两个文件。无需安装 Windows Rust。
+产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时将 exe、DLL 和项目根目录的 `LICENSE` 一起打包。无需安装 Windows Rust。
 
-本版已通过 TypeScript、Vite、Rust 格式、Windows GNU Clippy 和 Tauri 发布构建。ZIP 完整性检查通过，包内只有上述两个 x64 文件，均与构建产物逐字节一致。使用示例数据在 Chromium 核对了 680×460 快捷面板（表情、短语和第 9、10 项间的分隔提示）及 480×560 悬浮窗的静态截图，未见控件遮挡或横向溢出。Windows 桌面交互由用户验收。
+本版已通过 TypeScript、Vite、Rust 格式、Windows GNU Clippy 和 Tauri 发布构建。ZIP 完整性检查通过，包内两个 x64 文件与构建产物逐字节一致，`LICENSE` 与项目根目录的文件一致。使用示例数据在 Chromium 核对了 680×460 快捷面板（表情、短语和第 9、10 项间的分隔提示）及 480×560 悬浮窗的静态截图，未见控件遮挡或横向溢出。Windows 桌面交互由用户验收。

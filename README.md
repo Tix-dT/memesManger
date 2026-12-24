@@ -2,6 +2,10 @@
 
 Windows 桌面表情和快捷短语管理工具。按 `Alt+Space` 搜索表情，输入 `/` 切换到快捷短语。支持拼音检索、悬浮窗拖放和 AI 分类。
 
+**[下载 Windows x64 便携版 v0.1.0（ZIP）](https://github.com/Tix-dT/memesManger/releases/download/v0.1.0/memes-manager-0.1.0-windows-x64.zip)** · [版本说明](https://github.com/Tix-dT/memesManger/releases/tag/v0.1.0)
+
+将压缩包完整解压到固定目录，双击 `memes-manager.exe` 启动。请保留同目录的 `WebView2Loader.dll`。运行需要 WebView2 Runtime。
+
 ## Git 仓库
 
 - [在 GitHub 打开 Tix-dT/memesManger](https://github.com/Tix-dT/memesManger)

@@ -79,7 +79,9 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | copy_meme_to_clipboard | `{ id: string }` | void | 用 CF_HDROP 复制原文件绝对路径并计次 |
 | get_settings | — | Settings | 完整配置 |
 | update_settings | `{ settings: Settings }` | Settings | 保留后端当前路径和悬浮坐标，同步全局快捷键、悬浮窗显隐和 Windows 开机自启，返回保存结果 |
-| save_float_position | `{ x: number, y: number }` | void | 仅更新 floatX、floatY，重启时将坐标限制在可用屏幕工作区内 |
+| drag_float_window | — | void | 悬浮窗启动 Windows 原生拖动，鼠标主键松开后返回 |
+| set_float_bounds | `{ x: number, y: number, width: number, height: number }` | void | 以屏幕物理像素同时调整悬浮窗位置与尺寸，保持当前焦点 |
+| save_float_position | `{ x: number, y: number }` | void | 拖动结束或托盘重置后，仅保存完整悬浮球的工作区内坐标 floatX、floatY。把手和预览共用该定位点，重启时按工作区恢复 |
 | open_data_dir | — | void | 用资源管理器打开当前库 |
 
 启动时 Rust 按当前库的 `autostart` 注册当前 exe 或移除 Windows 登录启动项，按 `floatVisible` 恢复悬浮窗。保存时自启开关变更由 Rust 调用 `tauri-plugin-autostart`，插件失败时返回错误。托盘切换悬浮窗和关闭悬浮窗复用设置保存流程。主窗关闭时隐藏，托盘「退出应用」结束进程。
@@ -131,4 +133,5 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | library:synced | SyncReport | 手动刷新或监听发现实际变化后重新获取分类与表情列表。仅空目录变化时计数均为零 |
 | settings:changed | Settings | 设置、托盘显隐或坐标保存后广播 |
 | quick:open | `{ mode: 'meme' \| 'phrase' }` | 发给 quick，重置搜索并聚焦输入框 |
+| float:reset | `null` | 托盘「重置悬浮窗位置」先显示悬浮窗，再通知 float 收起预览、移至主屏右侧中间并保存 |
 | float:toggle | `{ visible: boolean }` | Rust 改变可见性后发给 float，隐藏时收起预览 |

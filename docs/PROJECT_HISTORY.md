@@ -31,3 +31,7 @@
 ## 2026-12-24 · Step 8
 
 补齐托盘六项菜单和左键唤起，由 Rust 处理主窗关闭驻留、悬浮窗显隐、快捷面板失焦及原窗口焦点恢复。接入 Windows 开机自启，快捷候选跟随图库和短语更新。TypeScript、Vite、Rust 格式、Windows GNU Clippy、Tauri 发布构建和 ZIP 完整性检查通过。已生成含 exe 与 WebView2Loader.dll 的 Windows x64 便携包。功能由用户按 [Windows 端到端验收指南](../PROJECT_STATUS.md#运行与验收) 确认。
+
+## 2026-12-24 · 悬浮窗贴边收起
+
+拖动松手后按鼠标所在屏幕的工作区吸附或修正位置，只保存完整悬浮球坐标。左右把手支持悬停和拖图唤出，托盘可重置到主屏。TypeScript、Vite、Rust 格式、Windows GNU Clippy、Tauri 发布构建和 ZIP 完整性检查通过，已看桌面静态预览。Windows 交互由用户按[悬浮窗贴边验收](../PROJECT_STATUS.md#悬浮窗贴边验收)确认。

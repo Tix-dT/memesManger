@@ -114,6 +114,8 @@ export interface Commands {
   get_settings: Command<NoArgs, Settings>
   update_settings: Command<{ settings: Settings }, Settings>
   save_float_position: Command<{ x: number; y: number }, void>
+  drag_float_window: Command<NoArgs, void>
+  set_float_bounds: Command<{ x: number; y: number; width: number; height: number }, void>
   open_data_dir: Command<NoArgs, void>
 
   // Step 4
@@ -143,4 +145,5 @@ export interface Events {
   'settings:changed': Settings
   'quick:open': { mode: 'meme' | 'phrase' }
   'float:toggle': { visible: boolean }
+  'float:reset': null
 }

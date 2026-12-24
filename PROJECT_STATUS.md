@@ -1,10 +1,17 @@
-# 表情管家 · Step 8 / 8
+# 表情管家 · 悬浮窗贴边收起
 
 2026-12-24 · Windows x64 发布版。功能验收由用户在 Windows 桌面完成。接口和默认值见 [接口契约](docs/CONTRACT.md)，各步记录见 [实施历史](docs/PROJECT_HISTORY.md)。
 
 ## 运行与验收
 
-从系统托盘退出旧版。把 `memes-manager-step8-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+从系统托盘退出旧版。把 `memes-manager-dock-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+
+### 悬浮窗贴边验收
+
+1. 在托盘右键选「重置悬浮窗位置」。即使之前隐藏了悬浮窗，也应在主屏右侧中间看到完整悬浮球，距工作区右边缘 32 个逻辑像素。
+2. 分别把球拖到左右工作区边缘 16 个逻辑像素以内松手。鼠标移开 600 毫秒后应留下 12 个逻辑像素宽的蓝色把手。悬停唤出，按住向桌面内拖离边缘后应恢复自由移动。拖过上下边界松手，球应完整回到工作区。
+3. 将图片拖到把手上，应展开并高亮，松手可入库。展开表情库或等待 AI 分类确认时，移开鼠标应保持展开。关闭预览或处理完询问和提示后，悬浮球应回到原位。
+4. 贴边后从托盘退出并重开，应恢复停靠位置。多屏时可拖到副屏松手，检查吸附位置和缩放，再用托盘重置回主屏。
 
 ### Windows 端到端验收
 
@@ -22,7 +29,7 @@
 | 入口 | 功能 |
 | --- | --- |
 | 主界面 | 表情库、分类管理、快捷短语、软件设置，支持多选导入、编辑、筛选、复制和手动识别 |
-| 悬浮窗 | 拖动定位、拖放和剪贴板入库、分类预览、导入后询问、静默自动分类或仅保存 |
+| 悬浮窗 | 拖动定位、左右贴边收起、悬停或拖图唤出、托盘重置位置、拖放和剪贴板入库、分类预览、导入后询问、静默自动分类或仅保存 |
 | 快捷面板 | 两组可修改的全局快捷键、表情和短语搜索、最多九项候选、随机抽取、自动粘贴与直发 |
 | 系统托盘 | 主窗关闭后驻留，控制三个窗口、剪贴板导入、打开图片目录、退出应用。启动时按保存的设置应用悬浮窗显隐和 Windows 登录自启 |
 
@@ -61,7 +68,7 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-wi
 ```bash
 pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu
 cd src-tauri/target/x86_64-pc-windows-gnu/release
-python3 -m zipfile -c memes-manager-step8-windows-x64.zip memes-manager.exe WebView2Loader.dll
+python3 -m zipfile -c memes-manager-dock-windows-x64.zip memes-manager.exe WebView2Loader.dll
 ```
 
 产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时保留 exe 和 DLL 两个文件。无需安装 Windows Rust。

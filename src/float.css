@@ -57,6 +57,47 @@
   cursor: grabbing;
 }
 
+.orb .ball {
+  position: relative;
+}
+
+.orb .ball::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.orb[data-handle] {
+  width: 12px;
+  padding: 0;
+}
+
+.orb[data-handle] .ball {
+  border-radius: 0 9px 9px 0;
+  transform: none;
+  animation: reveal-handle 150ms ease-out;
+}
+
+.orb[data-handle=right] .ball {
+  border-radius: 9px 0 0 9px;
+}
+
+.orb[data-handle] svg {
+  display: none;
+}
+
+.orb[data-handle] .ball::after {
+  content: "";
+  width: 2px;
+  height: 22px;
+  border-radius: 2px;
+  background: #ffffffd9;
+}
+
+@keyframes reveal-handle {
+  from { opacity: .6; transform: scaleY(.8); }
+}
+
 .float[data-highlight=true] .ball {
   background: #087f69;
   animation: pulse 750ms ease-in-out infinite alternate;

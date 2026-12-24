@@ -6,7 +6,8 @@ import { isTauri } from '@tauri-apps/api/core'
 import { Menu } from '@tauri-apps/api/menu'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import {
-  currentMonitor, getCurrentWindow, LogicalSize, PhysicalPosition, Window,
+  currentMonitor, cursorPosition, getCurrentWindow, LogicalSize, monitorFromPoint,
+  primaryMonitor, Window, type Monitor,
 } from '@tauri-apps/api/window'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { classifyMemeWithAi, invoke, listen, onMemeAiUpdated } from './api'
@@ -58,19 +59,28 @@ async function openMain() {
   await main.setFocus()
 }
 
+type OrbAnchor = {
+  x: number
+  y: number
+  edge: 'left' | 'right' | null
+  monitor: Monitor
+}
+
 export function FloatWindow() {
   const [expanded, setExpanded] = useState(false)
   const [questions, setQuestions] = useState(new Set<string>())
   const library = useLibrary(showError)
   const question = library.images.find(image => questions.has(image.id))
-  const anchor = useRef<PhysicalPosition | null>(null)
-  const resize = useRef(Promise.resolve())
+  const [anchor, setAnchor] = useState<OrbAnchor>()
+  const [moving, setMoving] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [folded, setFolded] = useState(false)
   const [highlight, setHighlight] = useState(false)
   const [notice, setNotice] = useState('')
   const noticeTimer = useRef(0)
   const menu = useRef<Promise<Menu> | null>(null)
   const press = useRef<{ x: number; y: number } | null>(null)
-  const dragging = useRef(false)
+  const suppressClick = useRef(false)
 
   const identifying = library.images.some(image => library.recognizing.has(image.id))
   const status = notice || (identifying ? 'AI 正在识别分类…' : '')
@@ -86,34 +96,56 @@ export function FloatWindow() {
     notify(String(error))
   }
 
+  async function placeOrb(reason: 'restore' | 'drag' | 'reset') {
+    const cursor = await cursorPosition()
+    const monitor = reason === 'drag'
+      ? await monitorFromPoint(cursor.x, cursor.y)
+      : await (reason === 'reset' ? primaryMonitor() : currentMonitor())
+    if (!monitor) throw new Error('无法获取显示器工作区')
+    const area = monitor.workArea
+    const side = Math.round(64 * monitor.scaleFactor)
+    const threshold = Math.round(16 * monitor.scaleFactor)
+    const left = area.position.x
+    const right = left + area.size.width - side
+    const top = area.position.y
+    const bottom = top + area.size.height - side
+    const origin = reason === 'reset'
+      ? { x: right - Math.round(32 * monitor.scaleFactor), y: Math.round((top + bottom) / 2) }
+      : await getCurrentWindow().outerPosition()
+    const edge = origin.x <= left + threshold ? 'left' : origin.x >= right - threshold ? 'right' : null
+    const x = edge === 'left' ? left : edge === 'right' ? right : origin.x
+    const y = Math.max(top, Math.min(origin.y, bottom))
+    setAnchor({ x, y, monitor, edge })
+    setHovered(cursor.x >= x && cursor.x < x + side && cursor.y >= y && cursor.y < y + side)
+    if (reason !== 'restore') await invoke('save_float_position', { x, y })
+  }
+
+  const idleEdge = mode === 'orb' && !moving && !hovered && !highlight ? anchor?.edge : null
+  const handle = folded ? idleEdge : null
+
   useEffect(() => {
-    if (!isTauri()) return
-    const current = getCurrentWindow()
-    async function fitWindow() {
-      dragging.current = false
-      if (mode === 'orb') {
-        if (!anchor.current) return
-        await current.setSize(new LogicalSize(64, 64))
-        await current.setPosition(anchor.current)
-        anchor.current = null
-        return
-      }
-      const origin = anchor.current ?? await current.outerPosition()
-      anchor.current = origin
-      const panel = new LogicalSize(340, mode === 'panel' ? 420 : mode === 'ask' ? 146 : 64)
-      const monitor = await currentMonitor()
-      if (monitor) {
-        const area = monitor.workArea
-        const size = panel.toPhysical(monitor.scaleFactor).round()
-        await current.setPosition(new PhysicalPosition(
-          Math.max(area.position.x, Math.min(origin.x, area.position.x + area.size.width - size.width)),
-          Math.max(area.position.y, Math.min(origin.y, area.position.y + area.size.height - size.height)),
-        ))
-      }
-      await current.setSize(panel)
-    }
-    resize.current = resize.current.then(fitWindow).catch(showError)
-  }, [mode])
+    setFolded(false)
+    if (!idleEdge) return
+    const timer = window.setTimeout(() => setFolded(true), 600)
+    return () => window.clearTimeout(timer)
+  }, [idleEdge])
+
+  useEffect(() => {
+    if (!anchor || moving) return
+    const area = anchor.monitor.workArea
+    const size = new LogicalSize(
+      mode === 'orb' ? (handle ? 12 : 64) : 340,
+      mode === 'panel' ? 420 : mode === 'ask' ? 146 : 64,
+    ).toPhysical(anchor.monitor.scaleFactor).round()
+    const right = area.position.x + area.size.width - size.width
+    const bottom = area.position.y + area.size.height - size.height
+    void invoke('set_float_bounds', {
+      x: handle === 'right' ? right : Math.max(area.position.x, Math.min(anchor.x, right)),
+      y: Math.max(area.position.y, Math.min(anchor.y, bottom)),
+      width: size.width,
+      height: size.height,
+    }).catch(showError)
+  }, [anchor, mode, handle, moving])
 
   function imported(meme: ImportedMeme) {
     if (meme.deduplicated) notify('表情已存在')
@@ -154,8 +186,7 @@ export function FloatWindow() {
 
   useEffect(() => {
     if (!isTauri()) return
-    const current = getCurrentWindow()
-    let saveTimer = 0
+    void placeOrb('restore').catch(showError)
     let settings: Settings
     function syncSettings(next: Settings) {
       if (next.aiMode !== 'ask' || !next.floatVisible) setQuestions(new Set())
@@ -197,12 +228,9 @@ export function FloatWindow() {
       listen('float:toggle', ({ visible }) => {
         if (!visible) setExpanded(false)
       }),
-      current.onMoved(({ payload }) => {
-        if (!dragging.current) return
-        window.clearTimeout(saveTimer)
-        saveTimer = window.setTimeout(() => {
-          void invoke('save_float_position', { x: payload.x, y: payload.y }).catch(showError)
-        }, 200)
+      listen('float:reset', () => {
+        setExpanded(false)
+        void placeOrb('reset').catch(showError)
       }),
       getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type === 'over') return
@@ -219,7 +247,6 @@ export function FloatWindow() {
       }),
     ]
     return () => {
-      window.clearTimeout(saveTimer)
       window.clearTimeout(noticeTimer.current)
       void menu.current?.then(nativeMenu => nativeMenu.close())
       for (const listener of listeners) void listener.then(unlisten => unlisten())
@@ -227,7 +254,9 @@ export function FloatWindow() {
   }, [])
 
   return (
-    <div className={`float ${mode}`} data-highlight={highlight}
+    <div className={`float ${mode}`} data-highlight={highlight} data-handle={handle}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       onDragOver={event => {
         event.preventDefault()
         event.dataTransfer.dropEffect = 'copy'
@@ -277,8 +306,9 @@ export function FloatWindow() {
       {!expanded && !question && (
         <button className="ball" title={notice || '展开预览 · 拖动移位 · 右键菜单'}
           onPointerDown={event => {
-            if (event.button !== 0 || mode === 'toast') return
-            dragging.current = false
+            if (event.button !== 0) return
+            suppressClick.current = false
+            if (mode === 'toast') return
             press.current = { x: event.screenX, y: event.screenY }
             event.currentTarget.setPointerCapture(event.pointerId)
           }}
@@ -286,12 +316,16 @@ export function FloatWindow() {
             if (!press.current || !(event.buttons & 1)) return
             if (Math.hypot(event.screenX - press.current.x, event.screenY - press.current.y) < 4) return
             press.current = null
-            dragging.current = true
-            void getCurrentWindow().startDragging().catch(showError)
+            suppressClick.current = true
+            setMoving(true)
+            void invoke('drag_float_window')
+              .then(() => placeOrb('drag'))
+              .catch(showError)
+              .finally(() => setMoving(false))
           }}
           onLostPointerCapture={() => { press.current = null }}
           onClick={event => {
-            if (!dragging.current || event.detail === 0) setExpanded(true)
+            if (!suppressClick.current || event.detail === 0) setExpanded(true)
           }}
           onContextMenu={event => {
             event.preventDefault()

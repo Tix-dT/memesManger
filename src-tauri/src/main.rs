@@ -17,10 +17,16 @@ use storage::{message, AppState, Library};
 use tauri::{
     menu::MenuBuilder,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WindowEvent,
+    AppHandle, Emitter, Manager, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
+use windows::Win32::UI::{
+    Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
+    WindowsAndMessaging::{
+        GetSystemMetrics, SetWindowPos, SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOZORDER,
+    },
+};
 
 fn show_main(app: &AppHandle) -> tauri::Result<()> {
     let window = app.get_webview_window("main").unwrap();
@@ -33,6 +39,44 @@ fn set_float_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
     let mut settings = commands::get_settings(app.state());
     settings.float_visible = visible;
     commands::update_settings(app.clone(), app.state(), settings).map(|_| ())
+}
+
+#[tauri::command]
+async fn drag_float_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.start_dragging().map_err(message)?;
+    // Windows 启动原生拖动后立即返回，松键后才能读取最终位置。
+    let button = match unsafe { GetSystemMetrics(SM_SWAPBUTTON) } {
+        0 => VK_LBUTTON,
+        _ => VK_RBUTTON,
+    };
+    while unsafe { GetAsyncKeyState(button.0.into()) } < 0 {
+        tokio::time::sleep(Duration::from_millis(16)).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_float_bounds(
+    window: tauri::WebviewWindow,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(message)?;
+    // 右侧把手展开时同时移动和缩放，让拖入的文件始终留在窗口内。
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            x,
+            y,
+            width,
+            height,
+            SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+    }
+    .map_err(message)
 }
 
 fn report_error(app: &AppHandle, error: String) {
@@ -85,6 +129,8 @@ fn main() {
             commands::get_settings,
             commands::update_settings,
             commands::save_float_position,
+            drag_float_window,
+            set_float_bounds,
             commands::open_data_dir,
             phrases::list_phrases,
             phrases::upsert_phrase,
@@ -109,7 +155,8 @@ fn main() {
                     .or(float.primary_monitor()?);
                 if let Some(monitor) = monitor {
                     let area = monitor.work_area();
-                    let size = float.outer_size()?;
+                    let size =
+                        tauri::LogicalSize::new(64, 64).to_physical::<u32>(monitor.scale_factor());
                     let right = area.position.x + area.size.width.saturating_sub(size.width) as i32;
                     let bottom =
                         area.position.y + area.size.height.saturating_sub(size.height) as i32;
@@ -164,6 +211,7 @@ fn main() {
             let menu = MenuBuilder::new(app)
                 .text("open", "打开主界面")
                 .text("float", "显示/隐藏悬浮窗")
+                .text("reset_float", "重置悬浮窗位置")
                 .text("quick", "打开快捷面板")
                 .text("clipboard", "从剪贴板导入")
                 .text("images", "打开表情目录")
@@ -184,6 +232,8 @@ fn main() {
                             .is_visible()
                             .map_err(message)
                             .and_then(|visible| set_float_visible(app, !visible)),
+                        "reset_float" => set_float_visible(app, true)
+                            .and_then(|_| app.emit_to("float", "float:reset", ()).map_err(message)),
                         "quick" => quick::show_quick(app, false).map_err(message),
                         "clipboard" => return shortcuts::import_clipboard(app),
                         "images" => app

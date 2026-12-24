@@ -10,13 +10,15 @@ import {
 } from '@tauri-apps/api/window'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { classifyMemeWithAi, invoke, listen, onMemeAiUpdated } from './api'
-import { batchMessage, editableFields, imageSrc, useLibrary } from './library'
-import type { ImportedMeme, Meme, Settings } from './types/contract'
+import { batchMessage, editableFields, imageSrc, sortOptions, useLibrary, useMemeOrder } from './library'
+import type { ImportedMeme, Meme, MemeSort, Settings } from './types/contract'
 import './float.css'
 
-function PreviewGrid({ library, matched, notify, dragOut }: {
+function PreviewGrid({ library, matched, query, sort, notify, dragOut }: {
   library: ReturnType<typeof useLibrary>
   matched: Meme[] | null
+  query: string
+  sort: MemeSort
   notify: (message: string) => void
   dragOut: (id: string) => void
 }) {
@@ -40,7 +42,7 @@ function PreviewGrid({ library, matched, notify, dragOut }: {
   useLayoutEffect(() => {
     grid.current!.scrollTop = 0
     if (!library.category) folders.current!.scrollLeft = 0
-  }, [library.category, matched])
+  }, [library.category, query, sort])
 
   return (
     <>
@@ -103,10 +105,12 @@ type OrbAnchor = {
 export function FloatWindow() {
   const [expanded, setExpanded] = useState(false)
   const [questions, setQuestions] = useState(new Set<string>())
-  const library = useLibrary(showError)
+  const [sort, setSort] = useState<MemeSort>('smart')
+  const library = useLibrary(showError, '', sort, expanded)
   const question = library.images.find(image => questions.has(image.id))
   const [query, setQuery] = useState('')
   const [matched, setMatched] = useState<Meme[] | null>(null)
+  const applySearchOrder = useMemeOrder(query, sort, expanded)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [anchor, setAnchor] = useState<OrbAnchor>()
   const [moving, setMoving] = useState(false)
@@ -150,8 +154,8 @@ export function FloatWindow() {
     if (!query.trim()) return
     let cancelled = false
     const timer = window.setTimeout(() => {
-      void invoke('list_memes', { filter: { query } }).then(images => {
-        if (!cancelled) setMatched(images)
+      void invoke('list_memes', { filter: { query, sort } }).then(images => {
+        if (!cancelled) setMatched(applySearchOrder(images))
       }, error => {
         if (!cancelled) showError(error)
       })
@@ -160,7 +164,7 @@ export function FloatWindow() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [query, library.images])
+  }, [query, sort, expanded, library.revision])
 
   function collapse() {
     updateQuery('')
@@ -393,8 +397,15 @@ export function FloatWindow() {
               placeholder="搜索标题、标签、关键词或拼音" aria-label="搜索表情"
               autoComplete="off" spellCheck={false} onChange={event => updateQuery(event.target.value)} />
             {query && <button title="清空搜索" onClick={clearSearch}><CloseCircleFilled /></button>}
+            <select aria-label="排序方式" value={sort}
+              onChange={event => setSort(sortOptions[event.currentTarget.selectedIndex].value)}>
+              {sortOptions.map(option => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
           </div>
-          <PreviewGrid library={library} matched={matched} notify={notify} dragOut={dragOut} />
+          <PreviewGrid library={library} matched={matched} query={query} sort={sort}
+            notify={notify} dragOut={dragOut} />
           <footer>点击复制 · 拖到聊天窗发送</footer>
         </>
       )}

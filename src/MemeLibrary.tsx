@@ -6,13 +6,15 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { App, Button, Card, Empty, Flex, Form, Input, Modal, Popconfirm, Select, Tag, Tooltip } from 'antd'
 import { useState } from 'react'
 import { classifyMemeWithAi, invoke } from './api'
-import { editableFields, imageFilters, imageSrc, type useLibrary } from './library'
-import type { Meme, MemeEdit } from './types/contract'
+import { editableFields, imageFilters, imageSrc, sortOptions, type useLibrary } from './library'
+import type { Meme, MemeEdit, MemeSort } from './types/contract'
 
 interface LibraryProps {
   library: ReturnType<typeof useLibrary>
   query: string
   setQuery: (text: string) => void
+  sort: MemeSort
+  setSort: (sort: MemeSort) => void
   importFiles: (paths: string[]) => void
   showError: (error: unknown) => void
 }
@@ -26,7 +28,9 @@ function AiBadge({ meme, busy }: { meme: Meme; busy: boolean }) {
   return null
 }
 
-export default function MemeLibrary({ library, query, setQuery, importFiles, showError }: LibraryProps) {
+export default function MemeLibrary({
+  library, query, setQuery, sort, setSort, importFiles, showError,
+}: LibraryProps) {
   const { message } = App.useApp()
   const [editing, setEditing] = useState<Meme>()
   const folders = library.categories.map(folder => ({ value: folder.name, label: folder.name }))
@@ -52,6 +56,8 @@ export default function MemeLibrary({ library, query, setQuery, importFiles, sho
       <Flex gap={10} wrap align="center" className="filters">
         <Select aria-label="分类筛选" style={{ width: 152 }} value={library.category}
           options={[{ value: '', label: '全部分类' }, ...folders]} onChange={library.setCategory} />
+        <Select aria-label="排序方式" style={{ width: 124 }} value={sort}
+          options={sortOptions} onChange={setSort} />
         <Input allowClear prefix={<SearchOutlined />} placeholder="搜索标题、标签、关键词或拼音"
           value={query} onChange={event => setQuery(event.target.value)} />
         <Button icon={<ReloadOutlined />} onClick={() => invoke('rescan_library')

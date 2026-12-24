@@ -206,6 +206,17 @@
   color: #235cde;
 }
 
+.panel-search select {
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-left: 1px solid #d7e3f6;
+  background: transparent;
+  color: #174dc1;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .folders {
   flex-shrink: 0;
   margin: 8px 0;

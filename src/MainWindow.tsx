@@ -7,7 +7,7 @@ import zhCN from 'antd/locale/zh_CN'
 import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react'
 import { invoke, listen, listPhrases } from './api'
 import { batchMessage, useLibrary } from './library'
-import type { ImportReport, Phrase, Settings } from './types/contract'
+import type { ImportReport, MemeSort, Phrase, Settings } from './types/contract'
 
 const MemeLibrary = lazy(() => import('./MemeLibrary'))
 const Categories = lazy(() => import('./Management').then(module => ({ default: module.Categories })))
@@ -25,10 +25,11 @@ function Dashboard() {
   const { message } = App.useApp()
   const [section, setSection] = useState('memes')
   const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<MemeSort>('smart')
   const [phrases, setPhrases] = useState<Phrase[]>([])
   const [settings, setSettings] = useState<Settings>()
   const [dragging, setDragging] = useState(false)
-  const library = useLibrary(showError, useDeferredValue(query))
+  const library = useLibrary(showError, useDeferredValue(query), sort)
 
   function showError(error: unknown) {
     void message.error(String(error))
@@ -67,8 +68,8 @@ function Dashboard() {
       <Layout.Content key={section}>
         <Suspense>
           {section === 'memes' && (
-            <MemeLibrary library={library} query={query} setQuery={setQuery} importFiles={importFiles}
-              showError={showError} />
+            <MemeLibrary library={library} query={query} setQuery={setQuery} sort={sort} setSort={setSort}
+              importFiles={importFiles} showError={showError} />
           )}
           {section === 'categories' && <Categories categories={library.categories} showError={showError} />}
           {section === 'phrases' && <Phrases phrases={phrases} showError={showError} />}

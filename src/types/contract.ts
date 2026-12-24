@@ -66,6 +66,13 @@ export type MemeEdit = Pick<Meme, 'id' | 'category' | 'title' | 'tags' | 'keywor
 export type PhraseEdit = Pick<Phrase, 'title' | 'keywords' | 'variants'> & { id: string | null }
 export type AiConnection = Pick<Settings, 'aiBaseUrl' | 'aiApiKey' | 'aiModel'>
 
+export interface AiImageTest {
+  model: string
+  elapsedMs: number
+  preview: { url: string; frameCount: number; columns: number }
+  classification: Pick<Meme, 'title' | 'category' | 'tags' | 'description'> & { keywordsEn: string[] }
+}
+
 export interface Category {
   name: string
   count: number
@@ -132,6 +139,7 @@ export interface Commands {
   // Step 6
   classify_meme_with_ai: Command<ById, Meme>
   list_ai_models: Command<Pick<Settings, 'aiBaseUrl' | 'aiApiKey'>, string[]>
+  test_ai_image: Command<{ connection: AiConnection; prompt: string; path: string }, AiImageTest>
   test_ai_connection: Command<{ connection: AiConnection }, { elapsedMs: number; message: string }>
 }
 

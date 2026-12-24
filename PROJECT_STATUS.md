@@ -1,14 +1,18 @@
-# 表情管家 · AI 动图识别
+# 表情管家 · GIF 识别、模型获取与图片测试
 
 2026-12-24 · Windows x64 发布版。功能验收由用户在 Windows 桌面完成。接口和默认值见 [接口契约](docs/CONTRACT.md)，各步记录见 [实施历史](docs/PROJECT_HISTORY.md)。
 
 ## 运行与验收
 
-从系统托盘退出旧版。把 `memes-manager-images-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+从系统托盘退出旧版。把 `memes-manager-ai-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
 
 ### AI 模型列表验收
 
-「软件设置」填写 Base URL 和 API Key 后点进「模型」，核对候选并输入关键词搜索。手动填写模型名后点「刷新模型」，原值应保留。修改地址或密钥后再点模型框，应按新配置获取。选择支持视觉与工具调用的模型，点「保存设置」。
+「软件设置」填写 Base URL 和 API Key 后点进「模型」，核对候选并输入关键词搜索。手动填写模型名后点「刷新模型」，原值应保留。修改地址或密钥后再点模型框，应按新配置获取。自行选择支持视觉与工具调用的模型，测试通过后点「保存设置」。
+
+### AI 图片测试验收
+
+在「软件设置」使用未保存的配置点「测试图片识别」，选一张有连续变化的 GIF。成功后可点击放大实际发给 AI 的拼图，核对帧数、阅读顺序、所选模型、耗时及分类结果。用一张静图复核单帧预览。测试不应入库、移动图片、创建分类或更改已保存设置。
 
 ### AI 动图识别验收
 
@@ -82,7 +86,7 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-wi
 ```bash
 pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu
 cd src-tauri/target/x86_64-pc-windows-gnu/release
-python3 -m zipfile -c memes-manager-images-windows-x64.zip memes-manager.exe WebView2Loader.dll
+python3 -m zipfile -c memes-manager-ai-windows-x64.zip memes-manager.exe WebView2Loader.dll
 ```
 
 产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时保留 exe 和 DLL 两个文件。无需安装 Windows Rust。

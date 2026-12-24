@@ -6,7 +6,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { App, Button, Card, Empty, Flex, Form, Input, Modal, Popconfirm, Select, Tag, Tooltip } from 'antd'
 import { useState } from 'react'
 import { classifyMemeWithAi, invoke } from './api'
-import { editableFields, imageSrc, type useLibrary } from './library'
+import { editableFields, imageFilters, imageSrc, type useLibrary } from './library'
 import type { Meme, MemeEdit } from './types/contract'
 
 interface LibraryProps {
@@ -32,13 +32,7 @@ export default function MemeLibrary({ library, query, setQuery, importFiles, sho
   const folders = library.categories.map(folder => ({ value: folder.name, label: folder.name }))
 
   function chooseFiles() {
-    void open({
-      multiple: true,
-      filters: [
-        { name: '图片', extensions: ['jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'bmp'] },
-        { name: '所有文件', extensions: ['*'] },
-      ],
-    }).then(paths => {
+    void open({ multiple: true, filters: imageFilters }).then(paths => {
       if (paths) importFiles(paths)
     }, showError)
   }

@@ -144,6 +144,7 @@ fn main() {
             ai::classify_meme_with_ai,
             ai::list_ai_models,
             ai::test_ai_connection,
+            ai::test_ai_image,
         ])
         .setup(|app| {
             let (mut library, records) = Library::open(app.path().app_local_data_dir()?)?;

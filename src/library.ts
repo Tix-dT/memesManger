@@ -3,6 +3,11 @@ import { useEffect, useState } from 'react'
 import { invoke, listen, onMemeAiUpdated } from './api'
 import type { Category, ImportReport, Meme, MemeEdit } from './types/contract'
 
+export const imageFilters = [
+  { name: '图片', extensions: ['jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'bmp'] },
+  { name: '所有文件', extensions: ['*'] },
+]
+
 export const libraryEvents = [
   'meme:imported', 'meme:updated', 'meme:deleted', 'category:changed', 'library:synced',
 ] as const

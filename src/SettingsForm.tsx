@@ -1,8 +1,13 @@
 import { FolderOpenOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons'
-import { Alert, App, AutoComplete, Button, Card, Flex, Form, Input, InputNumber, Radio, Select, Switch } from 'antd'
+import { open } from '@tauri-apps/plugin-dialog'
+import {
+  Alert, App, AutoComplete, Button, Card, Descriptions, Flex, Form, Image, Input, InputNumber,
+  Modal, Radio, Select, Switch,
+} from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { invoke, testAiConnection } from './api'
-import type { Settings } from './types/contract'
+import { imageFilters } from './library'
+import type { AiImageTest, Settings } from './types/contract'
 
 interface SettingsProps {
   settings: Settings
@@ -18,7 +23,8 @@ export default function SettingsForm({ settings, showError }: SettingsProps) {
   const [models, setModels] = useState<string[] | 'loading'>()
   const [modelQuery, setModelQuery] = useState('')
   const modelRequest = useRef(0)
-  const [testing, setTesting] = useState(false)
+  const [testing, setTesting] = useState<'text' | 'image'>()
+  const [imageTest, setImageTest] = useState<AiImageTest>()
   const [result, setResult] = useState<{ type: 'success' | 'error'; text: string }>()
   const previous = useRef(settings)
 
@@ -53,16 +59,23 @@ export default function SettingsForm({ settings, showError }: SettingsProps) {
     )
   }
 
-  function testConnection() {
-    setTesting(true)
+  function testAi(path?: string) {
     setResult(undefined)
+    setTesting(path ? 'image' : 'text')
     const values = form.getFieldsValue()
-    void testAiConnection({
-      aiBaseUrl: values.aiBaseUrl, aiApiKey: values.aiApiKey, aiModel: values.aiModel,
-    }).then(
-      response => setResult({ type: 'success', text: `${response.message}（${response.elapsedMs} ms）` }),
-      error => setResult({ type: 'error', text: String(error) }),
-    ).finally(() => setTesting(false))
+    const connection = { aiBaseUrl: values.aiBaseUrl, aiApiKey: values.aiApiKey, aiModel: values.aiModel }
+    const request = path
+      ? invoke('test_ai_image', { connection, prompt: values.aiPrompt, path }).then(setImageTest)
+      : testAiConnection(connection).then(response =>
+        setResult({ type: 'success', text: `${response.message}（${response.elapsedMs} ms）` }))
+    void request.catch(error => setResult({ type: 'error', text: String(error) }))
+      .finally(() => setTesting(undefined))
+  }
+
+  function chooseTestImage() {
+    void open({ title: '选择发给 AI 的测试图片（不会入库）', filters: imageFilters }).then(path => {
+      if (path) testAi(path)
+    }, showError)
   }
 
   return (
@@ -152,10 +165,35 @@ export default function SettingsForm({ settings, showError }: SettingsProps) {
         </Form.Item>
         <Form.Item name="aiPrompt" label="自定义分类提示词"><Input.TextArea rows={3} /></Form.Item>
         <Flex gap={12} align="center">
-          <Button loading={testing} onClick={testConnection}>测试连接</Button>
+          <Button loading={testing === 'text'} disabled={testing === 'image'} onClick={() => testAi()}>
+            测试连接
+          </Button>
+          <Button loading={testing === 'image'} disabled={testing === 'text'} onClick={chooseTestImage}>
+            测试图片识别
+          </Button>
           {result && <Alert type={result.type} title={result.text} showIcon />}
         </Flex>
       </Card>
+      {imageTest && (
+        <Modal open centered title={`图片识别结果（${imageTest.elapsedMs} ms）`} width={780}
+          footer={null} onCancel={() => setImageTest(undefined)}>
+          <Flex gap={24} align="center">
+            <Image src={imageTest.preview.url} alt="发给 AI 的图片" width={340}
+              styles={{ image: { maxHeight: '58vh', objectFit: 'contain' } }} />
+            <Descriptions column={1} size="small" colon={false} style={{ flex: 1, minWidth: 0, userSelect: 'text' }}
+              items={[
+                { label: '模型', children: imageTest.model },
+                { label: '图片', children: imageTest.preview.frameCount > 1
+                  ? `GIF · 抽取 ${imageTest.preview.frameCount} 帧` : '单帧' },
+                { label: '标题', children: imageTest.classification.title },
+                { label: '分类', children: imageTest.classification.category },
+                { label: '标签', children: imageTest.classification.tags.join('、') },
+                { label: '关键词', children: imageTest.classification.keywordsEn.join(', ') },
+                { label: '描述', children: imageTest.classification.description },
+              ]} />
+          </Flex>
+        </Modal>
+      )}
     </Form>
   )
 }

@@ -9,7 +9,7 @@ use image::{
     codecs::{gif::GifDecoder, jpeg::JpegEncoder},
     imageops, AnimationDecoder, DynamicImage, Rgba, RgbaImage,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -19,7 +19,8 @@ use std::{
 };
 use tauri::{async_runtime, AppHandle, Emitter, Manager};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
 struct Classification {
     category: String,
     title: String,
@@ -28,6 +29,8 @@ struct Classification {
     description: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ImagePreview {
     url: String,
     frame_count: u32,
@@ -264,7 +267,7 @@ impl AiConnection {
         path: String,
         categories: Vec<String>,
         prompt: String,
-    ) -> Result<Classification, String> {
+    ) -> Result<(Classification, ImagePreview), String> {
         let preview = async_runtime::spawn_blocking(move || image_preview(Path::new(&path)))
             .await
             .map_err(message)??;
@@ -311,7 +314,7 @@ impl AiConnection {
             Some(_) => return Err("AI 未调用 classify_meme".into()),
             None => &reply["content"],
         };
-        match result.as_str() {
+        let classification = match result.as_str() {
             Some(text) => {
                 let start = text.find('{').ok_or("AI 未返回分类 JSON")?;
                 let object = &text[start..];
@@ -320,8 +323,37 @@ impl AiConnection {
             }
             None => serde_json::from_value(result.clone()),
         }
-        .map_err(|error| format!("AI 分类格式错误：{error}"))
+        .map_err(|error| format!("AI 分类格式错误：{error}"))?;
+        Ok((classification, preview))
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiImageTest {
+    model: String,
+    elapsed_ms: u128,
+    preview: ImagePreview,
+    classification: Classification,
+}
+
+#[tauri::command]
+pub async fn test_ai_image(
+    app: AppHandle,
+    connection: AiConnection,
+    prompt: String,
+    path: String,
+) -> Result<AiImageTest, String> {
+    let connection = connection.validated()?;
+    let categories = app.state::<AppState>().lock().unwrap().categories.clone();
+    let start = Instant::now();
+    let (classification, preview) = connection.recognize(path, categories, prompt).await?;
+    Ok(AiImageTest {
+        model: connection.ai_model,
+        elapsed_ms: start.elapsed().as_millis(),
+        preview,
+        classification,
+    })
 }
 
 #[tauri::command]
@@ -442,7 +474,7 @@ pub async fn classify(
         .await;
     let mut library = state.lock().unwrap();
     let index = library.index(id)?;
-    let outcome = result.and_then(|classification| {
+    let outcome = result.and_then(|(classification, _)| {
         if library.memes[index].meta.sha256 != current.meta.sha256 {
             return Err("识别期间图片内容已更换，请重新识别".into());
         }

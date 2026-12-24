@@ -129,7 +129,7 @@ export interface Commands {
 
   // Step 6
   classify_meme_with_ai: Command<ById, Meme>
-  test_ai_connection: Command<{ connection: AiConnection }, void>
+  test_ai_connection: Command<{ connection: AiConnection }, { elapsedMs: number; message: string }>
 }
 
 export interface Events {

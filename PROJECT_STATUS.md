@@ -1,10 +1,10 @@
-# 表情管家 · Step 5 / 8
+# 表情管家 · Step 6 / 8
 
-2026-12-23 已接入 `#quick`，支持表情九宫格、随机短语、数字速选和直发。前端已封装 [Step 4 的 9 个命令](docs/CONTRACT.md#step-4--短语与快捷面板)。`#float` 可管理表情，`#main` 仍为占位页。
+2026-12-24 已接入[单轮 AI 识别和连接测试](docs/CONTRACT.md#step-6--ai)。文件、URL 和剪贴板导入共用后台自动分类。保留 Step 5 的快捷面板和悬浮球，主界面与 AI 交互留到 Step 7。
 
 ## 运行与验收
 
-本步只改前端，复用 Step 4 的 Windows x64 调试版。先从托盘退出旧版，再在 WSL2 项目根目录的两个终端分别运行以下命令。保留 exe 同目录的 `WebView2Loader.dll`。
+从托盘退出旧版，在 WSL2 项目根目录的两个终端分别运行以下命令。保留 exe 同目录的 `WebView2Loader.dll`。
 
 ```bash
 pnpm dev
@@ -14,22 +14,30 @@ pnpm dev
 ./src-tauri/target/x86_64-pc-windows-gnu/debug/memes-manager.exe
 ```
 
-可将一张名为 `搞笑 funny 666.gif` 的新图拖到悬浮球。若库中还没有短语，在调试版主窗口按 `Ctrl+Shift+I`，在 Console 执行一次以下代码。
+在调试版主窗口按 `Ctrl+Shift+I`，打开 Console。填入支持视觉和工具参数的 OpenAI 兼容服务信息，先测试未保存的配置，成功应显示 `elapsedMs` 和 `message`。
 
 ```js
 const api = await import('/src/api/index.ts')
-await api.upsertPhrase({
-  id: null, title: '搞笑', keywords: ['funny'], variants: ['笑死我了', '哈哈哈']
-})
+const connection = { aiBaseUrl: 'https://示例域名/v1/', aiApiKey: '替换密钥', aiModel: '替换模型名' }
+await api.invoke('test_ai_connection', { connection })
 ```
 
-在 Windows 微信或 QQ 的测试会话中，按默认设置验收。每次执行后重新点进聊天输入框，按 `Alt+Space` 呼出面板。
+将一张 GIF 拖到悬浮球，执行以下代码。若库中已有多张 GIF，可把 `find` 的条件改成指定的文件名。
 
-1. 面板应自动聚焦空搜索框，高亮第 1 项，最多展示 9 张表情。检查 GIF 播放、标题与分类。按 `Esc` 或点击窗外应隐藏，再打开应清空搜索并重置高亮。
-2. 分别搜 `搞笑`、`funny`、`gaoxiao`、`gx`，均应命中示例图。中文输入法组词时按数字选字或回车，不应执行面板候选。
-3. 空搜索按主键盘 `1–9` 选择现有编号。带词时用 `Alt+1–9`，也可用四向键选中后按 `Enter`，或悬浮后单击。面板应隐藏并将表情粘贴到聊天输入框。输入 `funny 666` 时数字应保留在搜索词中。
-4. 输入 `/` 应显示「快捷短语」、标题、预览和「随机 2 条」。仅有前缀时按数字速选，输入 `/gx` 后用上下键和 `Enter` 或 `Alt+1–9`。连续选同一条示例短语应交替粘贴两条文案。
-5. 分别输入 `funny` 和 `/gx`，紧接着按 `\` 或 `Shift+Enter`，应粘贴当前高亮项并发送。关闭 `autoPaste` 后普通选择只复制，直发仍粘贴并发送。
+```js
+const settings = await api.invoke('get_settings')
+const saveAI = aiMode => api.invoke('update_settings', {
+  settings: { ...settings, ...connection, aiMode, aiPrompt: '请优先按情绪分类' }
+})
+await saveAI('ask')
+const stopAI = await api.listen('meme:ai-updated', meme => console.log(meme.aiStatus, meme))
+const gif = (await api.invoke('list_memes')).find(m => m.relPath.toLowerCase().endsWith('.gif'))
+await api.invoke('classify_meme_with_ai', { id: gif.id })
+```
+
+1. 应依次收到 `pending` 和 `done`。执行 `await api.invoke('open_data_dir')`，核对原动图、文件名、分类目录与 `memes.json` 的 `relPath`。用 `Alt+Space` 搜索新标题首字母或英文关键词，应命中原图。
+2. 执行 `await saveAI('auto')`，分别拖入新图片、导入图片 URL、用 `Alt+Shift+C` 导入剪贴板新图。应先入库再收到分类结果，重复导入同一张图不应重复识别。
+3. 执行 `await api.invoke('update_settings', { settings: { ...settings, ...connection, aiApiKey: '' } })` 后再对同一 ID 手动识别，应返回配置错误并收到 `failed`，原文件位置和标题等字段不变。执行 `await saveAI('ask')` 恢复有效配置，执行 `stopAI()` 取消监听。
 
 ## 实测环境
 
@@ -41,7 +49,7 @@ await api.upsertPhrase({
 | 前端 | WSL2 Node 24.24.0，pnpm 12.16.1。前端资源由 Vite 本地打包，无 CDN |
 | Windows | 构建号 26200，Node 24.22.1、pnpm 11.25.0、VS 2022 Build Tools（MSVC 14.44.35207）、SDK 10.0.26100.0、WebView2 159.0.4402.78。PATH 及默认 Cargo 目录未找到 Windows Rust |
 
-采用 WSL2 + Windows GNU 目标。无需另装 Windows Rust、cargo-xwin 或 Linux WebKitGTK。业务代码为纯 Rust，无 SQLite 和 C 源文件编译步骤。MinGW 负责 Windows 资源编译和链接，WebView2 加载器是预编译 DLL。
+采用 WSL2 + Windows GNU 目标。无需另装 Windows Rust、cargo-xwin 或 Linux WebKitGTK。业务代码为纯 Rust，无 SQLite。MinGW 负责 rustls 依赖 ring 的原生代码编译、Windows 资源编译和链接，WebView2 加载器是预编译 DLL。
 
 ## 构建
 
@@ -53,14 +61,13 @@ sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
 pnpm install --frozen-lockfile
 ```
 
-本步通过 TypeScript 检查和 Vite 前端构建。Windows 功能由用户验收。
+本步通过 TypeScript 类型检查、Rust 格式检查、Windows GNU 检查、Clippy 和调试版构建。功能由用户验收。
 
 ```bash
 pnpm exec tsc --noEmit
-pnpm build
 ```
 
-需要重建 Step 4 调试版时执行以下命令。
+需要重建 Step 6 调试版时执行以下命令。
 
 ```bash
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -84,6 +91,7 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-win
 | `src-tauri/src/storage.rs`、`scan.rs` | JSON 原子写入、拼音索引、磁盘扫描、SHA-256 认领及同步事件 |
 | `src-tauri/src/commands.rs`、`import.rs`、`clipboard.rs` | 分类与表情编辑、设置、三个导入渠道和 Windows CF_HDROP |
 | `src-tauri/src/shortcuts.rs`、`phrases.rs`、`quick.rs` | 全局快捷键、短语读写和随机抽取、内存检索、隐藏与 SendInput |
+| `src-tauri/src/ai.rs` | GIF 选帧、JPEG 缩放、OpenAI 兼容请求、分类移动与识别状态 |
 | [接口契约](docs/CONTRACT.md)、[TypeScript](src/types/contract.ts)、[Rust](src-tauri/src/contract.rs) | 存储、命令参数、返回值和事件载荷 |
 
-Step 6 按 [AI 契约](docs/CONTRACT.md#step-6--ai) 接入 `classify_meme_with_ai` 和 `test_ai_connection`。主界面和悬浮窗 AI 交互留到 Step 7。
+Step 7 在 `src/api/index.ts` 封装两个 AI 命令，主界面接入设置和表情管理，悬浮窗按 `aiMode` 处理询问、自动分类和跳过。监听 `meme:ai-updated` 区分识别开始与普通入库。

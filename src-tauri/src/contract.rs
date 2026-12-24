@@ -17,6 +17,21 @@ pub enum AiMode {
     Off,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiConnection {
+    pub ai_base_url: String,
+    pub ai_api_key: String,
+    pub ai_model: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiConnectionResult {
+    pub elapsed_ms: u128,
+    pub message: String,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ChatSendKey {

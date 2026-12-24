@@ -8,7 +8,18 @@ use std::{fs, path::Path};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 
+pub fn invalid_name_char(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+}
+
 pub fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && !name.ends_with([' ', '.'])
+        && !name.contains(invalid_name_char)
+        && !reserved_name(name)
+}
+
+pub fn reserved_name(name: &str) -> bool {
     let stem = name
         .split('.')
         .next()
@@ -18,35 +29,29 @@ pub fn valid_name(name: &str) -> bool {
     let device = stem
         .strip_prefix("COM")
         .or_else(|| stem.strip_prefix("LPT"));
-    !name.trim().is_empty()
-        && !name.ends_with([' ', '.'])
-        && !name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
-        && !name.chars().any(|ch| ch.is_control())
-        && !matches!(
-            stem.as_str(),
-            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-        )
-        && !device
-            .is_some_and(|suffix| suffix.chars().count() == 1 && "123456789¹²³".contains(suffix))
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || device.is_some_and(|suffix| suffix.chars().count() == 1 && "123456789¹²³".contains(suffix))
 }
 
 impl Library {
-    fn categories_changed(&mut self, app: &AppHandle) -> Result<(), String> {
+    pub fn categories_changed(&mut self, app: &AppHandle) -> Result<(), String> {
         self.categories[1..].sort();
         app.emit("category:changed", &self.categories)
             .map_err(message)
     }
 
-    pub fn update(
-        &mut self,
-        app: &AppHandle,
-        index: usize,
-        mut meme: Meme,
-    ) -> Result<Meme, String> {
+    pub fn save_meme(&mut self, index: usize, mut meme: Meme) -> Result<Meme, String> {
         meme.meta.updated_at = Utc::now().to_rfc3339();
         let mut memes = self.memes.clone();
         memes[index] = meme.clone();
         self.commit(memes).map_err(message)?;
+        Ok(meme)
+    }
+
+    pub fn update(&mut self, app: &AppHandle, index: usize, meme: Meme) -> Result<Meme, String> {
+        let meme = self.save_meme(index, meme)?;
         app.emit("meme:updated", &meme).map_err(message)?;
         Ok(meme)
     }

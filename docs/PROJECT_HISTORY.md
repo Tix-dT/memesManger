@@ -19,3 +19,7 @@
 ## 2026-12-23 · Step 5
 
 接入 `#quick` 和 9 个强类型命令，支持本地 GIF 九宫格、随机短语预览、数字和方向键选择、粘贴与直发。输入法组词时暂停快捷操作，防抖期间的选择只作用于当前搜索。TypeScript 检查和 Vite 构建通过，Windows 微信、QQ 中的焦点、粘贴和发送由用户按[验收步骤](../PROJECT_STATUS.md#运行与验收)确认。
+
+## 2026-12-24 · Step 6
+
+接入单轮 AI 识别、未保存配置的连接测试及三个入库渠道的后台自动分类。连接测试保留 `connection` 入参，成功返回 `elapsedMs` 和 `message`。Rust 格式、Windows GNU 检查、Clippy、调试版构建和 TypeScript 类型检查通过。模型响应、文件移动及搜索由用户按[调试版验收步骤](../PROJECT_STATUS.md#运行与验收)确认。

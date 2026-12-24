@@ -29,7 +29,7 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | 类型 | 字段与约定 |
 | --- | --- |
 | MemeMeta | `id, relPath, sha256, title, tags, keywords, description, aiStatus, aiError, useCount, lastUsedAt, createdAt, updatedAt`。哈希为 64 位小写十六进制串。标题默认取去扩展名的文件名，描述默认空串。标签和关键词都是字符串数组，默认空数组。 |
-| AiStatus | `pending` 未识别、`running` 识别中、`done` 已完成、`failed` 失败。新建为 pending，只有失败时 `aiError` 为错误字符串，其他状态为 null。 |
+| AiStatus | 新建和开始识别均为 `pending`，识别开始时另发 `meme:ai-updated`。成功为 `done`，失败为 `failed`。本步不发 `running`。只有失败时 `aiError` 为错误字符串，其他状态为 null。 |
 | Phrase | `id, title, keywords, variants, useCount, lastUsedAt, createdAt, updatedAt`。标题为字符串，关键词和候选文本为字符串数组。忽略纯空白候选，至少保留一条。每条短语独立记录本次运行中上次复制的文案，有其他内容可选时排除同文候选再随机抽取。 |
 | PhraseResult | 在 `Phrase` 顶层增加 `variantCount: number` 和 `preview: string`，分别为候选条数和第一条文案，仅搜索返回。 |
 | MemeEdit | 必填 `id, category, title, tags, keywords, description`，整组替换可编辑字段。 |
@@ -107,7 +107,12 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | 命令 | 参数 | 返回 | 行为 |
 | --- | --- | --- | --- |
 | classify_meme_with_ai | `{ id: string }` | Meme | 使用已保存配置单轮识别，必要时创建分类并移动，返回更新后的记录 |
-| test_ai_connection | `{ connection: AiConnection }` | void | 测试连接，不保存设置 |
+| test_ai_connection | `{ connection: AiConnection }` | `{ elapsedMs: number, message: string }` | 用表单值发送最小文本请求，不保存设置。请求失败时拒绝并返回含耗时的错误字符串 |
+
+- 两个命令都需要非空的 `aiBaseUrl`、`aiApiKey`、`aiModel`。服务地址可填到 `/v1` 或 `/v1/chat/completions`，允许末尾斜杠。连接测试仅验证文本接口、鉴权和模型名。
+- 识别发送最长边 768 px 以内的 JPEG 预览、现有分类名和 `aiPrompt`。优先读取 `classify_meme` 的工具参数，也接受 `message.content` 中的 JSON 或 Markdown 代码块。端点需能接受含工具和图片的请求，拒绝工具参数时直接报错，不发第二轮。
+- 分类名移除 Windows 非法字符，空名和设备保留名归入「未分类」。同名不同内容按序加后缀，同名同内容保留两条记录并报告冲突。成功时合并中文标签和英文搜索词到 `keywords`，通过 `relPath` 派生 `category`，重建搜索串并发出 `meme:updated` 和 `meme:ai-updated`。
+- 文件、URL 和剪贴板导入提交后，仅 `aiMode = auto` 且配置完整时在后台按批次逐张识别新增项。去重命中、目录扫描和手动刷新都不会触发识别。
 
 ## Tauri Events
 

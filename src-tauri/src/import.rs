@@ -1,6 +1,6 @@
 use crate::{
     commands::valid_name,
-    contract::{ImportFailure, ImportReport, ImportedMeme, Meme, MemeMeta},
+    contract::{AiMode, ImportFailure, ImportReport, ImportedMeme, Meme, MemeMeta},
     scan::{fingerprint, image_format, move_image, relative},
     storage::{message, AppState, Library, DEFAULT_CATEGORY},
 };
@@ -79,6 +79,25 @@ impl Library {
         for meme in &self.memes[previous..] {
             app.emit("meme:imported", meme).map_err(message)?;
         }
+        if !matches!(self.settings.ai_mode, AiMode::Auto) {
+            return Ok(());
+        }
+        let connection = match self.settings.ai_connection() {
+            Ok(connection) => connection,
+            Err(_) => return Ok(()),
+        };
+        let app = app.clone();
+        let ids: Vec<_> = self.memes[previous..]
+            .iter()
+            .map(|meme| meme.meta.id.clone())
+            .collect();
+        tauri::async_runtime::spawn(async move {
+            for id in ids {
+                if let Err(error) = crate::ai::classify(&app, &id, &connection).await {
+                    eprintln!("自动分类失败：{error}");
+                }
+            }
+        });
         Ok(())
     }
 }

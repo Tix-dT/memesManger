@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod clipboard;
 mod commands;
 pub mod contract;
@@ -90,6 +91,8 @@ fn main() {
             quick::execute_quick_phrase,
             quick::hide_quick_window,
             shortcuts::reload_global_shortcuts,
+            ai::classify_meme_with_ai,
+            ai::test_ai_connection,
         ])
         .setup(|app| {
             let (mut library, records) = Library::open(app.path().app_local_data_dir()?)?;

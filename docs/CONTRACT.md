@@ -24,28 +24,48 @@ Step 2、4 已注册文件库、设置、短语与快捷面板命令。Step 6 �
 
 ## 字段
 
-Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_case，参数键用 camelCase。ID 为 UUID 字符串，时间是 UTC RFC 3339 字符串。新记录 `createdAt = updatedAt`，`useCount = 0`，`lastUsedAt = null`。可空字段显式传 `null`。
+Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_case，参数键用 camelCase。ID 为 UUID 字符串，时间是 UTC RFC 3339 字符串。新记录 `createdAt = updatedAt`，`useCount = 0`，`useFrequency = 0`，`lastUsedAt = null`。可空字段显式传 `null`。
 
 | 类型 | 字段与约定 |
 | --- | --- |
-| MemeMeta | `id, relPath, sha256, title, tags, keywords, description, aiStatus, aiError, useCount, lastUsedAt, createdAt, updatedAt`。哈希为 64 位小写十六进制串。标题默认取去扩展名的文件名，描述默认空串。标签和关键词都是字符串数组，默认空数组。 |
+| MemeMeta | `id, relPath, sha256, title, tags, keywords, description, aiStatus, aiError, useCount, useFrequency, lastUsedAt, createdAt, updatedAt`。哈希为 64 位小写十六进制串。标题默认取去扩展名的文件名，描述默认空串。标签和关键词都是字符串数组，默认空数组。 |
 | AiStatus | 新建和开始识别均为 `pending`，识别开始时另发 `meme:ai-updated`。成功为 `done`，失败为 `failed`。本步不发 `running`。只有失败时 `aiError` 为错误字符串，其他状态为 null。 |
-| Phrase | `id, title, keywords, variants, useCount, lastUsedAt, createdAt, updatedAt`。标题为字符串，关键词和候选文本为字符串数组。忽略纯空白候选，至少保留一条。每条短语独立记录本次运行中上次复制的文案，有其他内容可选时排除同文候选再随机抽取。 |
+| Phrase | `id, title, keywords, variants, useCount, useFrequency, lastUsedAt, createdAt, updatedAt`。标题为字符串，关键词和候选文本为字符串数组。忽略纯空白候选，至少保留一条。每条短语独立记录本次运行中上次复制的文案，有其他内容可选时排除同文候选再随机抽取。 |
 | PhraseResult | 在 `Phrase` 顶层增加 `variantCount: number` 和 `preview: string`，分别为候选条数和第一条文案，仅搜索返回。 |
 | MemeEdit | 必填 `id, category, title, tags, keywords, description`，整组替换可编辑字段。 |
 | PhraseEdit | 必填 `id, title, keywords, variants`，新增传 `id: null`，编辑传原 ID。 |
 | AiConnection | `aiBaseUrl, aiApiKey, aiModel` 三个字符串，可测试未保存的输入。 |
 | SyncReport | `{ added: number, updated: number, removed: number }`，均为表情条数，移动计入 updated。 |
 | Category | `{ name: string, count: number }`，含空目录，未分类排第一。 |
-| MemeFilter | `{ category?: string, query?: string }`。`category` 按分类名精确匹配。`query` 忽略大小写，按空白分词，每个词都须命中文件名、标题、分类、标签、关键词或描述的原文、全拼或首字母之一。空查询或仅含空白时匹配全部。两项同时传时取交集。 |
+| MemeSort | `smart`（智能排序，默认）、`recent`（最近使用）、`frequency`（使用频率）、`count`（使用次数）、`newest`（最新添加）。 |
+| MemeFilter | `{ category?: string, query?: string, sort?: MemeSort }`。`sort` 默认 `smart`。`category` 按分类名精确匹配。`query` 忽略大小写，按空白分词，每个词都须命中文件名、标题、分类、标签、关键词或描述的原文、全拼或首字母之一。空查询或仅含空白时匹配全部。分类和查询同时传时取交集。 |
 | ImportedMeme | 在 `Meme` 顶层增加 `deduplicated: boolean`。命中全库 SHA-256 时返回已有记录并标记 true，不复制或移动，不重复发导入事件。该标记不持久化。 |
 | ImportReport | `{ imported: ImportedMeme[], failed: { path: string, error: string }[] }`，按输入顺序分别返回成功项和失败项。 |
+
+### 使用记录与排序
+
+表情和短语共用[频率计算与排序规则](../src-tauri/src/storage.rs)。`useCount` 是累计次数，`useFrequency: number` 是上次使用时保存的频率分值。查询时以同一时刻计算所有匹配项的有效频率，不回写文件。
+
+- 有效频率 = 基线 × `2^(-间隔天数 / 14)`。间隔从 `lastUsedAt` 算到当前时刻，按秒折算为天，最小为 0。14 天后剩一半，28 天后剩四分之一。没有可解析的 `lastUsedAt` 时有效频率为 0。
+- 旧记录缺少 `useFrequency` 时按 0 读入。分值大于 0 时以该值为基线，否则用原 `useCount` 作为基线，按同一规则衰减。
+- 成功复制表情或短语、外部目标接收表情拖放时各记录一次。先将本次使用前的有效频率加 1 写入 `useFrequency`，再将 `useCount` 加 1 并更新 `lastUsedAt`。粘贴和发送不再计次。
+
+先筛选再排序。下表各行从左到右依次比较，均为降序。仍相同时按 `createdAt` 降序、`id` 升序排列。
+
+| MemeSort | 匹配项的排列规则 |
+| --- | --- |
+| `smart` | 从有 `lastUsedAt` 的匹配项中按 `recent` 取前 9 项，不足 9 项时全部取出。其余按 `frequency` 接在后面 |
+| `recent` | 最近使用时间、有效频率、累计次数 |
+| `frequency` | 有效频率、累计次数、最近使用时间 |
+| `count` | 累计次数、有效频率、最近使用时间 |
+| `newest` | 创建时间 |
 
 ### Settings 默认值
 
 | 键 | 类型 | 默认值 |
 | --- | --- | --- |
 | quickHotkey / clipboardHotkey | string | `Alt+Space` / `Alt+Shift+C` |
+| quickNoActivate | boolean | `true`，旧配置缺失时也开启「不抢占目标窗口焦点」 |
 | phrasePrefix / instantSendKey | string | `/` / 单个反斜线 `\`，JSON 写作 `"\\"` |
 | chatSendKey | `Enter` 或 `Ctrl+Enter` | `Enter` |
 | autoPaste | boolean | true |
@@ -69,7 +89,7 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | create_category | `{ name: string }` | string | 返回新目录名 |
 | rename_category | `{ oldName: string, newName: string }` | void | 改目录名并更新索引 |
 | delete_category | `{ name: string }` | void | 先将图片移入「未分类」再删目录。含未入库文件或子目录时拒绝删除 |
-| list_memes | `{ filter?: MemeFilter }` | Meme[] | 省略筛选时返回全部记录 |
+| list_memes | `{ filter?: MemeFilter }` | Meme[] | 在分类和查询的匹配项中按 `filter.sort` 排序，返回全部匹配项。省略 `filter` 时按 `smart` 返回全库 |
 | rescan_library | — | SyncReport | 重新比对磁盘 |
 | attach_drop_target | — | void | Rust 返回 `Result<(), String>`。从调用窗口取标签，仅处理 `main` 和 `float`。重复调用仅补挂新 HWND |
 | import_meme_files | `{ paths: string[], category?: string }` | ImportReport | 绝对路径，逐项导入 |
@@ -95,7 +115,7 @@ Windows 启动时自动挂载主窗，悬浮窗在启动、设置或托盘操作
 
 三个导入命令省略 `category` 时使用「未分类」。指定分类须为已有一级目录。
 
-悬浮窗展开面板在鼠标左键按住并开始拖出图片时调用 `start_meme_drag`，等待拖放结束。Windows Shell 以复制方式提供原文件，保留 GIF 动画。首帧缩略图最大 96×96，预览失败仍可拖出。拖回主窗或悬浮窗时拒绝导入。仅当目标接收拖放时，后端将 `useCount` 加一、更新 `lastUsedAt` 并广播 `meme:updated`。返回值只表示目标接收拖放，聊天消息是否发送由目标应用决定。
+悬浮窗展开面板在鼠标左键按住并开始拖出图片时调用 `start_meme_drag`，等待拖放结束。Windows Shell 以复制方式提供原文件，保留 GIF 动画。首帧缩略图最大 96×96，预览失败仍可拖出。拖回主窗或悬浮窗时拒绝导入。仅当目标接收拖放时，后端按上述规则更新使用记录并广播 `meme:updated`。返回值只表示目标接收拖放，聊天消息是否发送由目标应用决定。
 
 ### Step 4 · 短语与快捷面板
 
@@ -110,10 +130,19 @@ Windows 启动时自动挂载主窗，悬浮窗在启动、设置或托盘操作
 | execute_quick_phrase | `{ id: string, instantSend: boolean }` | void |
 | reload_global_shortcuts | — | void |
 | hide_quick_window | — | void |
+| focus_quick_window | — | void |
 
 - 启动时注册两组快捷键。`quickHotkey` 切换鼠标所在屏幕的置顶面板，打开时定向发送 `quick:open`，初始模式为 `meme`。`clipboardHotkey` 复用剪贴板导入与去重规则。`update_settings` 修改快捷键时立即生效，注册失败保留原组合和设置。`reload_global_shortcuts` 从当前库的 `settings.json` 重读两个快捷键。
-- 前端移除短语前缀和即时发送键后传 `query`，`limit` 为正整数，省略取 9 条。内存检索忽略大小写，按空白分词，每个词都应命中原文、全拼或首字母之一。表情检索文件名、标题、分类、标签、关键词和描述，短语检索标题、关键词及所有变体。空查询匹配全部。结果依次按最近使用、使用次数和创建时间倒序。
-- 空查询（含仅输入短语前缀）用 1–9 速选，输入搜索词后用 Alt+1–9 速选。Esc 调用 `hide_quick_window`，失焦由 Rust 隐藏面板并保留新焦点。执行命令先复制原文件或 Unicode 文案，计次一次，更新 `lastUsedAt` 和 `updatedAt` 并原子保存，再收起面板。全局快捷键唤起时记录原前台窗口，收起时恢复焦点。若等待期间前台已切换，则停止后续模拟按键。托盘打开面板时由 Windows 决定隐藏后的焦点。`autoPaste` 或 `instantSend` 为真时等待 `pasteDelayMs`，释放修饰键并模拟 Ctrl+V。仅 `instantSend` 为真时再等待 `sendDelayMs`，触发 `chatSendKey`。
+- `search_memes` 和 `search_phrases` 统一按 `smart` 排序。省略 `limit` 返回全部匹配项，传正整数时取排序后的前 `limit` 项。前端去掉短语前缀后传 `query`，直发键只触发执行。表情沿用 `MemeFilter.query` 的匹配规则，短语按相同规则检索标题、关键词和所有候选文案。
+- 快捷面板不传 `limit`，表情三列、短语单列滚动展示。仅前 9 项有编号，超过 9 项时在第 9、10 项之间显示「按使用频率排序」提示，提示不占索引。空查询或仅有短语前缀时用 `1–9`，有查询词时用 `Alt+1–9`。表情左右移一项、上下移三项，短语上下移一项，选中项随方向键滚入可视区。
+
+#### Windows 焦点与输入
+
+- `quickNoActivate = true` 时用 `WS_EX_NOACTIVATE` 和 `SWP_NOACTIVATE` 置顶显示，窗口及子窗口响应 `WM_MOUSEACTIVATE` 时返回 `MA_NOACTIVATE`。原窗口保留焦点，面板可滚动、点击，可直接敲全拼或首字母。
+- 仅在无焦点面板可见期间安装临时低级键盘、鼠标钩子（`WH_KEYBOARD_LL`、`WH_MOUSE_LL`）。键盘钩子按序转发字母、数字、空格、标点、退格、方向键、Enter 和 Alt 数字速选，放行 Ctrl、Win 组合及注入按键。Esc 直接收起，Alt+Tab 收起并放行。鼠标钩子检测面板外的左、中、右键按下并收起，不拦截鼠标事件。
+- 点「输入法」调用 `focus_quick_window`，仅对当前无焦点面板生效。卸载钩子、恢复窗口激活并聚焦搜索框，保留查询和原粘贴目标，不修改设置。关闭开关后下次直接聚焦打开。聚焦模式使用输入框键盘事件，组词时不速选，失焦时收起。
+- `hide_quick_window`、再次按快捷键或执行候选都会收起面板。收起时卸载钩子并发送 `quick:close`，窗口销毁也清理钩子。全局快捷键打开时记录原前台窗口，聚焦模式收起时尝试恢复该窗口。托盘打开时以收起后 Windows 选定的前台窗口为目标。
+- 点击、速选或 Enter 执行普通选择，直发键或 Shift+Enter 传 `instantSend: true`。执行命令先复制原文件或 Unicode 文案，更新使用记录和 `updatedAt` 并原子保存，再等主线程收起面板。`autoPaste` 或 `instantSend` 为真时等待 `pasteDelayMs`，释放修饰键并模拟 Ctrl+V。仅直发时再等待 `sendDelayMs`，触发 `chatSendKey`。每次等待后若面板已重开或目标不在前台，停止后续模拟按键。
 
 ### Step 6 · AI
 
@@ -148,6 +177,8 @@ Windows 启动时自动挂载主窗，悬浮窗在启动、设置或托盘操作
 | phrase:changed | Phrase[] | 短语增删改或使用后全量快照 |
 | library:synced | SyncReport | 手动刷新或监听发现实际变化后重新获取分类与表情列表。仅空目录变化时计数均为零 |
 | settings:changed | Settings | 设置、托盘显隐或坐标保存后广播 |
-| quick:open | `{ mode: 'meme' \| 'phrase' }` | 发给 quick，重置搜索并聚焦输入框 |
+| quick:open | `{ mode: 'meme' \| 'phrase', noActivate: boolean }` | 发给 quick，按模式重置搜索，仅在 `noActivate = false` 时聚焦输入框 |
+| quick:close | `null` | 面板收起后发给 quick，结束本次展示并清空候选 |
+| quick:key | `{ key: string, code: string, alt: boolean, shift: boolean }` | 无焦点模式下按序发给 quick，供搜索、导航、速选与执行使用 |
 | float:reset | `null` | 托盘「重置悬浮窗位置」先显示悬浮窗，再通知 float 收起预览、移至主屏右侧中间并保存 |
 | float:toggle | `{ visible: boolean }` | Rust 改变可见性后发给 float，隐藏时收起预览 |

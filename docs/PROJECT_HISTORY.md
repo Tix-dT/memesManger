@@ -59,3 +59,7 @@
 ## 2026-12-24 · 主窗与悬浮窗接入原生拖入事件
 
 两窗挂载和悬浮窗重新显示时补挂拖入目标。前端用 `drag:hover` 控制贴边展开和高亮，用 `drag:result` 提示批次结果，移除 WebView 和 HTML5 拖入处理。新增图片仍由 `meme:imported` 触发图库刷新和原有提示。TypeScript、Vite、Windows 发布构建及便携包完整性检查通过。功能由用户按[原生拖入验收](../PROJECT_STATUS.md#windows-原生拖入验收)确认。
+
+## 2026-12-24 · Windows 原生拖出与打开主界面命令
+
+`start_meme_drag` 在主线程通过 Shell 拖出原文件，附加首帧缩略图，拒绝重入和回落导入。目标接收后更新使用记录并广播 `meme:updated`。`open_main_window` 复用托盘的主窗恢复逻辑。Rust 格式、Windows GNU Clippy、TypeScript 和 Vite 构建通过，步骤 4 接入悬浮窗后由用户验收。

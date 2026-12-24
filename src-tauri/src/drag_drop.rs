@@ -2,10 +2,11 @@ use crate::{
     commands::valid_name,
     contract::{ImportFailure, ImportReport},
     import::{import_batch, import_url, ImportSource},
-    storage::message,
+    storage::{message, AppState},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::Utc;
+use image::RgbaImage;
 use regex::Regex;
 use std::{
     cell::{Cell, RefCell},
@@ -19,32 +20,41 @@ use std::{
         mpsc, LazyLock,
     },
 };
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{async_runtime::spawn_blocking, AppHandle, Emitter, Manager, State, WebviewWindow};
+use tokio::sync::oneshot;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller4;
 use windows::{
-    core::{implement, w, Interface, Ref, BOOL, PCWSTR},
+    core::{implement, w, Interface, Ref, BOOL, HRESULT, HSTRING, PCWSTR},
     Win32::{
-        Foundation::{DRAGDROP_E_INVALIDHWND, HWND, LPARAM, POINTL, S_FALSE},
+        Foundation::{
+            COLORREF, DRAGDROP_E_INVALIDHWND, DRAGDROP_S_CANCEL, DRAGDROP_S_DROP,
+            DRAGDROP_S_USEDEFAULTCURSORS, HWND, LPARAM, POINT, POINTL, SIZE, S_FALSE, S_OK,
+        },
+        Graphics::Gdi::{
+            CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+        },
         Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY,
         System::{
             Com::{
-                CoTaskMemFree, IDataObject, DVASPECT_CONTENT, FORMATETC, STGMEDIUM, TYMED_HGLOBAL,
-                TYMED_ISTREAM,
+                CoCreateInstance, CoTaskMemFree, IDataObject, CLSCTX_INPROC_SERVER,
+                DVASPECT_CONTENT, FORMATETC, STGMEDIUM, TYMED_HGLOBAL, TYMED_ISTREAM,
             },
             DataExchange::RegisterClipboardFormatW,
             Memory::{GlobalLock, GlobalSize, GlobalUnlock},
             Ole::{
-                IDropTarget, IDropTarget_Impl, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
-                CF_DIB, CF_DIBV5, CF_HDROP, CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY,
-                DROPEFFECT_NONE,
+                DoDragDrop, IDropSource, IDropSource_Impl, IDropTarget, IDropTarget_Impl,
+                RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop, CF_DIB, CF_DIBV5, CF_HDROP,
+                CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE,
             },
-            SystemServices::MODIFIERKEYS_FLAGS,
+            SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS},
         },
         UI::{
             Shell::{
-                DragQueryFileW, IShellItemArray, SHCreateShellItemArrayFromDataObject,
-                CFSTR_FILECONTENTS, CFSTR_FILEDESCRIPTORW, CFSTR_INETURLA, CFSTR_INETURLW,
-                CFSTR_SHELLIDLIST, FD_FILESIZE, FILEDESCRIPTORW, HDROP, SIGDN_FILESYSPATH,
+                BHID_DataObject, CLSID_DragDropHelper, DragQueryFileW, IDragSourceHelper,
+                IShellItem, IShellItemArray, SHCreateItemFromParsingName,
+                SHCreateShellItemArrayFromDataObject, CFSTR_FILECONTENTS, CFSTR_FILEDESCRIPTORW,
+                CFSTR_INETURLA, CFSTR_INETURLW, CFSTR_SHELLIDLIST, FD_FILESIZE, FILEDESCRIPTORW,
+                HDROP, SHDRAGIMAGE, SIGDN_FILESYSPATH,
             },
             WindowsAndMessaging::{EnumChildWindows, IsChild},
         },
@@ -52,6 +62,138 @@ use windows::{
 };
 
 pub static DRAGGING_OUT: AtomicBool = AtomicBool::new(false);
+
+struct DragGuard;
+
+impl Drop for DragGuard {
+    fn drop(&mut self) {
+        DRAGGING_OUT.store(false, Ordering::Release);
+    }
+}
+
+#[implement(IDropSource)]
+struct DropSource;
+
+impl IDropSource_Impl for DropSource_Impl {
+    fn QueryContinueDrag(&self, escape: BOOL, keys: MODIFIERKEYS_FLAGS) -> HRESULT {
+        if escape.as_bool() {
+            return DRAGDROP_S_CANCEL;
+        }
+        if keys.0 & MK_LBUTTON.0 == 0 {
+            return DRAGDROP_S_DROP;
+        }
+        S_OK
+    }
+
+    fn GiveFeedback(&self, _: DROPEFFECT) -> HRESULT {
+        DRAGDROP_S_USEDEFAULTCURSORS
+    }
+}
+
+fn attach_preview(data: &IDataObject, mut preview: RgbaImage) -> windows::core::Result<()> {
+    let cx = preview.width() as i32;
+    let cy = preview.height() as i32;
+    for pixel in preview.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: cx,
+            biHeight: -cy,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    unsafe {
+        let helper: IDragSourceHelper =
+            CoCreateInstance(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER)?;
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
+        std::ptr::copy_nonoverlapping(preview.as_ptr(), bits.cast(), preview.len());
+        let image = SHDRAGIMAGE {
+            sizeDragImage: SIZE { cx, cy },
+            ptOffset: POINT {
+                x: cx / 2,
+                y: cy / 2,
+            },
+            hbmpDragImage: bitmap,
+            crColorKey: COLORREF(u32::MAX),
+        };
+        // 初始化成功后由 Shell 释放位图。
+        helper.InitializeFromBitmap(&image, data).inspect_err(|_| {
+            let _ = DeleteObject(bitmap.into());
+        })
+    }
+}
+
+fn drag_file(path: &HSTRING, preview: Option<RgbaImage>) -> windows::core::Result<bool> {
+    let item: IShellItem = unsafe { SHCreateItemFromParsingName(path, None)? };
+    let data: IDataObject = unsafe { item.BindToHandler(None, &BHID_DataObject)? };
+    if let Some(preview) = preview {
+        let _ = attach_preview(&data, preview);
+    }
+    let source: IDropSource = DropSource.into();
+    let mut effect = DROPEFFECT_NONE;
+    let status = unsafe { DoDragDrop(&data, &source, DROPEFFECT_COPY, &mut effect) };
+    status.ok()?;
+    Ok(status == DRAGDROP_S_DROP && effect != DROPEFFECT_NONE)
+}
+
+#[tauri::command]
+pub async fn start_meme_drag(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    if DRAGGING_OUT.swap(true, Ordering::AcqRel) {
+        return Ok(false);
+    }
+    let _guard = DragGuard;
+    let file_path = {
+        let library = state.lock().unwrap();
+        library.memes[library.index(&id)?].file_path.clone()
+    };
+    let (path, preview) = spawn_blocking(move || {
+        let path = std::fs::canonicalize(file_path)?;
+        let preview = image::open(&path)
+            .ok()
+            .map(|image| image.thumbnail(96, 96).into_rgba8());
+        let path = path
+            .to_string_lossy()
+            .replacen(r"\\?\UNC\", r"\\", 1)
+            .replacen(r"\\?\", "", 1);
+        Ok::<_, std::io::Error>((HSTRING::from(path), preview))
+    })
+    .await
+    .map_err(message)?
+    .map_err(message)?;
+
+    let (sender, receiver) = oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(drag_file(&path, preview));
+    })
+    .map_err(message)?;
+    if !receiver.await.map_err(message)?.map_err(message)? {
+        return Ok(false);
+    }
+
+    spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut library = state.lock().unwrap();
+        let index = library.index(&id)?;
+        let mut meme = library.memes[index].clone();
+        meme.meta.use_count += 1;
+        meme.meta.last_used_at = Some(Utc::now().to_rfc3339());
+        library.update(&app, index, meme)?;
+        Ok(true)
+    })
+    .await
+    .map_err(message)?
+}
 
 struct Registration {
     app: Rc<AppHandle>,

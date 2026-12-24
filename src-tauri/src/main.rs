@@ -36,6 +36,11 @@ fn show_main(app: &AppHandle) -> tauri::Result<()> {
     window.set_focus()
 }
 
+#[tauri::command]
+fn open_main_window(app: AppHandle) -> Result<(), String> {
+    show_main(&app).map_err(message)
+}
+
 fn set_float_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
     let mut settings = commands::get_settings(app.state());
     settings.float_visible = visible;
@@ -132,6 +137,8 @@ fn main() {
             commands::update_settings,
             commands::save_float_position,
             drag_drop::attach_drop_target,
+            drag_drop::start_meme_drag,
+            open_main_window,
             drag_float_window,
             set_float_bounds,
             commands::open_data_dir,

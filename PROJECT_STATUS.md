@@ -1,8 +1,16 @@
-# 表情管家 · Windows 主窗与悬浮窗原生拖入
+# 表情管家 · Windows 原生拖入与拖出
 
 2026-12-24 · Windows x64 发布版。功能验收由用户在 Windows 桌面完成。接口和默认值见 [接口契约](docs/CONTRACT.md)，各步记录见 [实施历史](docs/PROJECT_HISTORY.md)。
 
 ## 运行与验收
+
+### Windows 原生拖出（步骤 3 后端已完成）
+
+已注册 `start_meme_drag({ id })` 和 `open_main_window()`。步骤 4 需按[接口契约](docs/CONTRACT.md#tauri-commands)接入悬浮窗展开面板。下方拖入版压缩包不含新命令。
+
+接入后，将 PNG 和 GIF 拖到微信、QQ、浏览器上传区或桌面，核对首帧预览、原文件和 GIF 动画。目标接收后应计次一次并刷新最近使用时间。按 Esc、拖回主窗或悬浮窗应不计次、不重复入库。隐藏或最小化主窗后点「打开主界面」，主窗应恢复并获得焦点。
+
+### 运行拖入版
 
 从系统托盘退出旧版。把 `memes-manager-drop-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
 
@@ -97,4 +105,4 @@ python3 -m zipfile -c memes-manager-drop-windows-x64.zip memes-manager.exe WebVi
 
 产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时保留 exe 和 DLL 两个文件。无需安装 Windows Rust。
 
-主窗与悬浮窗已接入原生拖入事件。本步已通过 TypeScript 类型检查、Vite 生产构建和 Tauri release 链接。已核对 Windows x64 架构和便携 ZIP 完整性。未运行应用或行为测试。
+拖出后端已通过 Rust 格式、Windows GNU Clippy、TypeScript 类型检查和 Vite 生产构建。本步未重新打包或运行行为测试。

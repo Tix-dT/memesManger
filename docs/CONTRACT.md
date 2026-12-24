@@ -78,6 +78,8 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | update_meme | `{ meme: MemeEdit }` | Meme | 分类变动时移动文件 |
 | delete_meme | `{ id: string }` | void | 删除文件和索引项 |
 | copy_meme_to_clipboard | `{ id: string }` | void | 用 CF_HDROP 复制原文件绝对路径并计次 |
+| start_meme_drag | `{ id: string }` | boolean | Rust 返回 `Result<bool, String>`。Windows 目标接收原文件后返回 `true`。取消、无有效目标或已有拖出任务时返回 `false` |
+| open_main_window | — | void | Rust 返回 `Result<(), String>`。显示主窗口 `main`，取消最小化并聚焦 |
 | get_settings | — | Settings | 完整配置 |
 | update_settings | `{ settings: Settings }` | Settings | 保留后端当前路径和悬浮坐标，同步全局快捷键、悬浮窗显隐和 Windows 开机自启，返回保存结果 |
 | drag_float_window | — | void | 悬浮窗启动 Windows 原生拖动，鼠标主键松开后返回 |
@@ -92,6 +94,8 @@ Windows 启动时自动挂载主窗，悬浮窗在启动、设置或托盘操作
 松手时依次读取本地路径、虚拟文件流、原始图片（GIF、WebP、APNG 优先，再取 PNG、JPEG、DIB）、网页图片或链接。内存图片以 `drop_<毫秒时间戳>` 命名，DIB 补 BMP 文件头。后台按路径、Base64 图片数据或 HTTP(S) 地址导入，网页下载带浏览器 User-Agent，有可用的 `SourceURL` 时发送 Referer。沿用内容去重、后缀修正与 AI 设置。
 
 三个导入命令省略 `category` 时使用「未分类」。指定分类须为已有一级目录。
+
+悬浮窗展开面板在鼠标左键按住并开始拖出图片时调用 `start_meme_drag`，等待拖放结束。Windows Shell 以复制方式提供原文件，保留 GIF 动画。首帧缩略图最大 96×96，预览失败仍可拖出。拖回主窗或悬浮窗时拒绝导入。仅当目标接收拖放时，后端将 `useCount` 加一、更新 `lastUsedAt` 并广播 `meme:updated`。返回值只表示目标接收拖放，聊天消息是否发送由目标应用决定。
 
 ### Step 4 · 短语与快捷面板
 

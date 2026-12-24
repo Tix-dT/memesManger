@@ -28,9 +28,12 @@
         "height": 64,
         "decorations": false,
         "transparent": true,
+        "shadow": false,
+        "noRedirectionBitmap": true,
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "resizable": false,
+        "visible": false,
         "focus": false
       },
       {
@@ -41,6 +44,8 @@
         "height": 460,
         "decorations": false,
         "transparent": true,
+        "shadow": false,
+        "noRedirectionBitmap": true,
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "resizable": false,

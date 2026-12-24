@@ -1,6 +1,6 @@
 # 表情管家接口契约
 
-Step 2、4 已注册文件库、设置、短语与快捷面板命令。Step 6 接入 AI。前端查 [contract.ts](../src/types/contract.ts) 的 `Commands[K]['args']`、`Commands[K]['result']` 和 `Events[K]`。Rust 存储类型见 [contract.rs](../src-tauri/src/contract.rs)。
+Step 2、4 已注册文件库、设置、短语与快捷面板命令。Step 6 接入 AI。Step 8 将窗口显隐和 Windows 登录自启接入设置保存流程。前端查 [contract.ts](../src/types/contract.ts) 的 `Commands[K]['args']`、`Commands[K]['result']` 和 `Events[K]`。Rust 存储类型见 [contract.rs](../src-tauri/src/contract.rs)。
 
 ## 存储与索引
 
@@ -78,9 +78,11 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | delete_meme | `{ id: string }` | void | 删除文件和索引项 |
 | copy_meme_to_clipboard | `{ id: string }` | void | 用 CF_HDROP 复制原文件绝对路径并计次 |
 | get_settings | — | Settings | 完整配置 |
-| update_settings | `{ settings: Settings }` | Settings | 返回保存结果，保留后端当前路径和悬浮坐标 |
+| update_settings | `{ settings: Settings }` | Settings | 保留后端当前路径和悬浮坐标，同步全局快捷键、悬浮窗显隐和 Windows 开机自启，返回保存结果 |
 | save_float_position | `{ x: number, y: number }` | void | 仅更新 floatX、floatY，重启时将坐标限制在可用屏幕工作区内 |
 | open_data_dir | — | void | 用资源管理器打开当前库 |
+
+启动时 Rust 按当前库的 `autostart` 注册当前 exe 或移除 Windows 登录启动项，按 `floatVisible` 恢复悬浮窗。保存时自启开关变更由 Rust 调用 `tauri-plugin-autostart`，插件失败时返回错误。托盘切换悬浮窗和关闭悬浮窗复用设置保存流程。主窗关闭时隐藏，托盘「退出应用」结束进程。
 
 三个导入命令省略 `category` 时使用「未分类」。指定分类须为已有一级目录。
 
@@ -100,7 +102,7 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 
 - 启动时注册两组快捷键。`quickHotkey` 切换鼠标所在屏幕的置顶面板，打开时定向发送 `quick:open`，初始模式为 `meme`。`clipboardHotkey` 复用剪贴板导入与去重规则。`update_settings` 修改快捷键时立即生效，注册失败保留原组合和设置。`reload_global_shortcuts` 从当前库的 `settings.json` 重读两个快捷键。
 - 前端移除短语前缀和即时发送键后传 `query`，`limit` 为正整数，省略取 9 条。内存检索忽略大小写，按空白分词，每个词都应命中原文、全拼或首字母之一。表情检索文件名、标题、分类、标签、关键词和描述，短语检索标题、关键词及所有变体。空查询匹配全部。结果依次按最近使用、使用次数和创建时间倒序。
-- 前端用数字 1–9 选择当前结果前九项，Esc 或失焦调用 `hide_quick_window`。执行命令先复制原文件或 Unicode 文案，计次一次，更新 `lastUsedAt` 和 `updatedAt` 并原子保存，再隐藏面板让 Windows 恢复焦点。`autoPaste` 或 `instantSend` 为真时等待 `pasteDelayMs`，释放修饰键并模拟 Ctrl+V。仅 `instantSend` 为真时再等待 `sendDelayMs`，触发 `chatSendKey`。
+- 空查询（含仅输入短语前缀）用 1–9 速选，输入搜索词后用 Alt+1–9 速选。Esc 调用 `hide_quick_window`，失焦由 Rust 隐藏面板并保留新焦点。执行命令先复制原文件或 Unicode 文案，计次一次，更新 `lastUsedAt` 和 `updatedAt` 并原子保存，再收起面板。全局快捷键唤起时记录原前台窗口，收起时恢复焦点。若等待期间前台已切换，则停止后续模拟按键。托盘打开面板时由 Windows 决定隐藏后的焦点。`autoPaste` 或 `instantSend` 为真时等待 `pasteDelayMs`，释放修饰键并模拟 Ctrl+V。仅 `instantSend` 为真时再等待 `sendDelayMs`，触发 `chatSendKey`。
 
 ### Step 6 · AI
 
@@ -127,6 +129,6 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | category:changed | string[] | 分类增删改后的全量名称，改名后重新获取表情列表 |
 | phrase:changed | Phrase[] | 短语增删改或使用后全量快照 |
 | library:synced | SyncReport | 手动刷新或监听发现实际变化后重新获取分类与表情列表。仅空目录变化时计数均为零 |
-| settings:changed | Settings | 设置或坐标保存后 |
+| settings:changed | Settings | 设置、托盘显隐或坐标保存后广播 |
 | quick:open | `{ mode: 'meme' \| 'phrase' }` | 发给 quick，重置搜索并聚焦输入框 |
-| float:toggle | `{ visible: boolean }` | 发给 float，按目标值显示或隐藏 |
+| float:toggle | `{ visible: boolean }` | Rust 改变可见性后发给 float，隐藏时收起预览 |

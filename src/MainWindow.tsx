@@ -3,7 +3,6 @@ import {
 } from '@ant-design/icons'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { getCurrentWindow } from '@tauri-apps/api/window'
 import { App, ConfigProvider, Layout, Menu } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { lazy, Suspense, useDeferredValue, useEffect, useState } from 'react'
@@ -44,12 +43,7 @@ function Dashboard() {
 
   useEffect(() => {
     if (!isTauri()) return
-    const current = getCurrentWindow()
     const listeners = [
-      current.onCloseRequested(event => {
-        event.preventDefault()
-        return current.hide()
-      }),
       getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type === 'over') return
         setDragging(payload.type === 'enter')

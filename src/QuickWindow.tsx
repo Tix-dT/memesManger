@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import {
   executeQuickMeme, executeQuickPhrase, hideQuickWindow, invoke, listen, searchMemes, searchPhrases,
 } from './api'
+import { libraryEvents } from './library'
 import type { Meme, PhraseResult, Settings } from './types/contract'
 import './quick.css'
 
@@ -20,6 +21,7 @@ export function QuickWindow() {
   const [text, setText] = useState('')
   const [composing, setComposing] = useState(false)
   const [results, setResults] = useState<Candidate[]>([])
+  const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)
   const [active, setActive] = useState(0)
   const [error, setError] = useState('')
@@ -49,7 +51,10 @@ export function QuickWindow() {
     }
     const listeners = [
       listen('quick:open', open),
-      getCurrentWindow().onFocusChanged(({ payload }) => payload ? open() : hide()),
+      getCurrentWindow().onFocusChanged(({ payload }) => {
+        setVisible(payload)
+        if (payload) input.current!.focus()
+      }),
       listen('settings:changed', setSettings),
     ]
     void invoke('get_settings').then(setSettings, showError)
@@ -57,6 +62,15 @@ export function QuickWindow() {
       for (const listener of listeners) void listener.then(unlisten => unlisten())
     }
   }, [])
+
+  useEffect(() => {
+    if (!visible) return
+    const events = phrases ? ['phrase:changed'] as const : libraryEvents
+    const listeners = events.map(event => listen(event, () => setRevision(value => value + 1)))
+    return () => {
+      for (const listener of listeners) void listener.then(unlisten => unlisten())
+    }
+  }, [visible, phrases])
 
   function execute(candidate: Candidate, instantSend: boolean) {
     if (executing.current) return
@@ -98,7 +112,7 @@ export function QuickWindow() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [visible, composing, phrases, query])
+  }, [visible, composing, phrases, query, revision])
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing || composing || event.nativeEvent.keyCode === 229) return

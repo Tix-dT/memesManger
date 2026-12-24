@@ -27,3 +27,7 @@
 ## 2026-12-24 · Step 7
 
 接入 Ant Design 中文管理后台，支持表情库、分类、快捷短语与软件设置。主界面和悬浮窗共用图库事件订阅，按 AI 事件区分普通入库和正在识别。悬浮窗支持逐张询问、手动归类、跳过和后台识别结果提示。TypeScript 检查和 Vite 构建通过，已检查桌面空库静态截图。Windows 与 AI 联调由用户按[验收步骤](../PROJECT_STATUS.md#运行与验收)确认。
+
+## 2026-12-24 · Step 8
+
+补齐托盘六项菜单和左键唤起，由 Rust 处理主窗关闭驻留、悬浮窗显隐、快捷面板失焦及原窗口焦点恢复。接入 Windows 开机自启，快捷候选跟随图库和短语更新。TypeScript、Vite、Rust 格式、Windows GNU Clippy、Tauri 发布构建和 ZIP 完整性检查通过。已生成含 exe 与 WebView2Loader.dll 的 Windows x64 便携包。功能由用户按 [Windows 端到端验收指南](../PROJECT_STATUS.md#运行与验收) 确认。

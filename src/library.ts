@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { invoke, listen, onMemeAiUpdated } from './api'
 import type { Category, ImportReport, Meme, MemeEdit } from './types/contract'
 
-const libraryEvents = [
+export const libraryEvents = [
   'meme:imported', 'meme:updated', 'meme:deleted', 'category:changed', 'library:synced',
 ] as const
 

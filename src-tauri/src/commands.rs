@@ -5,7 +5,8 @@ use crate::{
 };
 use chrono::Utc;
 use std::{fs, path::Path};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
 pub fn invalid_name_char(ch: char) -> bool {
@@ -220,6 +221,15 @@ pub fn get_settings(state: State<AppState>) -> Settings {
     state.lock().unwrap().settings.clone()
 }
 
+pub fn set_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let manager = app.autolaunch();
+    match enabled {
+        true => manager.enable(),
+        false => manager.disable(),
+    }
+    .map_err(|error| format!("设置开机自启失败：{error}"))
+}
+
 #[tauri::command]
 pub fn update_settings(
     app: AppHandle,
@@ -233,15 +243,42 @@ pub fn update_settings(
         float_y: library.settings.float_y,
         ..settings
     };
-    match saved.quick_hotkey != library.settings.quick_hotkey
+    let autostart_changed = saved.autostart != library.settings.autostart;
+    let visible = saved.float_visible;
+    let visibility_changed = visible != library.settings.float_visible;
+    if autostart_changed {
+        set_autostart(&app, saved.autostart)?;
+    }
+    let result = match saved.quick_hotkey != library.settings.quick_hotkey
         || saved.clipboard_hotkey != library.settings.clipboard_hotkey
     {
-        true => library.apply_shortcuts(&app, saved, true)?,
-        false => library.save_settings(saved).map_err(message)?,
+        true => library.apply_shortcuts(&app, saved, true),
+        false => library.save_settings(saved).map_err(message),
+    };
+    if let Err(error) = result {
+        if autostart_changed {
+            set_autostart(&app, library.settings.autostart)?;
+        }
+        return Err(error);
     }
-    app.emit("settings:changed", &library.settings)
+    let settings = library.settings.clone();
+    drop(library);
+    app.emit("settings:changed", &settings).map_err(message)?;
+    if visibility_changed {
+        let float = app.get_webview_window("float").unwrap();
+        match visible {
+            true => float.show(),
+            false => float.hide(),
+        }
         .map_err(message)?;
-    Ok(library.settings.clone())
+        app.emit_to(
+            "float",
+            "float:toggle",
+            serde_json::json!({ "visible": visible }),
+        )
+        .map_err(message)?;
+    }
+    Ok(settings)
 }
 
 #[tauri::command]

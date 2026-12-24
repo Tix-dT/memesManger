@@ -13,42 +13,36 @@ mod storage;
 
 use notify_debouncer_mini::{new_debouncer, notify::RecursiveMode, DebounceEventResult};
 use std::time::Duration;
-use storage::{AppState, Library};
-use tauri_plugin_dialog::DialogExt;
-
+use storage::{message, AppState, Library};
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::MenuBuilder,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WebviewWindowBuilder,
+    AppHandle, Manager, WindowEvent,
 };
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 fn show_main(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(window) = app.get_webview_window("main") {
-        window.show()?;
-        window.unminimize()?;
-        return window.set_focus();
-    }
+    let window = app.get_webview_window("main").unwrap();
+    window.show()?;
+    window.unminimize()?;
+    window.set_focus()
+}
 
-    // WebView2 不能在同步托盘回调中创建窗口。
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let main = app
-            .config()
-            .app
-            .windows
-            .iter()
-            .find(|w| w.label == "main")
-            .unwrap();
-        WebviewWindowBuilder::from_config(&app, main)
-            .and_then(|builder| builder.build())
-            .expect("无法重建主界面");
-    });
-    Ok(())
+fn set_float_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
+    let mut settings = commands::get_settings(app.state());
+    settings.float_visible = visible;
+    commands::update_settings(app.clone(), app.state(), settings).map(|_| ())
+}
+
+fn report_error(app: &AppHandle, error: String) {
+    app.dialog().message(error).title("表情管家").show(|_| {});
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -56,13 +50,23 @@ fn main() {
                 .build(),
         )
         .on_window_event(|window, event| {
-            if let ("quick", tauri::WindowEvent::CloseRequested { api, .. }) =
-                (window.label(), event)
-            {
-                api.prevent_close();
-                if let Err(error) = window.hide() {
-                    eprintln!("隐藏快捷面板失败：{error}");
+            let app = window.app_handle();
+            let result = match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    match window.label() {
+                        "float" => set_float_visible(app, false),
+                        "quick" => quick::hide_quick_window(app.clone()),
+                        _ => window.hide().map_err(message),
+                    }
                 }
+                WindowEvent::Focused(false) if window.label() == "quick" => {
+                    window.hide().map_err(message)
+                }
+                _ => return,
+            };
+            if let Err(error) = result {
+                report_error(app, error);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -115,6 +119,13 @@ fn main() {
                     ))?;
                 }
             }
+            if library.settings.float_visible {
+                float.show()?;
+                app.get_webview_window("main").unwrap().set_focus()?;
+            }
+            if let Err(error) = commands::set_autostart(app.handle(), library.settings.autostart) {
+                report_error(app.handle(), error);
+            }
             if let Err(error) =
                 library.apply_shortcuts(app.handle(), library.settings.clone(), false)
             {
@@ -150,26 +161,57 @@ fn main() {
             }
             app.manage(watcher);
 
-            let open = MenuItem::with_id(app, "open", "打开主界面", true, None::<&str>)?;
-            let exit = MenuItem::with_id(app, "exit", "退出", true, None::<&str>)?;
+            let menu = MenuBuilder::new(app)
+                .text("open", "打开主界面")
+                .text("float", "显示/隐藏悬浮窗")
+                .text("quick", "打开快捷面板")
+                .text("clipboard", "从剪贴板导入")
+                .text("images", "打开表情目录")
+                .separator()
+                .text("exit", "退出应用")
+                .build()?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("表情管家")
-                .menu(&Menu::with_items(app, &[&open, &exit])?)
+                .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "open" => show_main(app).expect("无法打开主界面"),
-                    "exit" => app.exit(0),
-                    _ => {}
+                .on_menu_event(move |app, event| {
+                    let result = match event.id().as_ref() {
+                        "open" => show_main(app).map_err(message),
+                        "float" => app
+                            .get_webview_window("float")
+                            .unwrap()
+                            .is_visible()
+                            .map_err(message)
+                            .and_then(|visible| set_float_visible(app, !visible)),
+                        "quick" => quick::show_quick(app, false).map_err(message),
+                        "clipboard" => return shortcuts::import_clipboard(app),
+                        "images" => app
+                            .opener()
+                            .open_path(images.display().to_string(), None::<&str>)
+                            .map_err(message),
+                        "exit" => return app.exit(0),
+                        _ => return,
+                    };
+                    if let Err(error) = result {
+                        report_error(app, error);
+                    }
                 })
                 .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        show_main(tray.app_handle()).expect("无法打开主界面");
+                    if matches!(
+                        event,
+                        TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } | TrayIconEvent::DoubleClick {
+                            button: MouseButton::Left,
+                            ..
+                        }
+                    ) {
+                        if let Err(error) = show_main(tray.app_handle()) {
+                            report_error(tray.app_handle(), message(error));
+                        }
                     }
                 })
                 .build(app)?;

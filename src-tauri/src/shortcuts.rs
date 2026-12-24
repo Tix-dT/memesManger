@@ -3,27 +3,8 @@ use crate::{
     contract::Settings,
     storage::{message, AppState, Library},
 };
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
-
-fn toggle_quick(app: &AppHandle) -> tauri::Result<()> {
-    let window = app.get_webview_window("quick").unwrap();
-    if window.is_visible()? {
-        return window.hide();
-    }
-    let cursor = window.cursor_position()?;
-    if let Some(monitor) = window.monitor_from_point(cursor.x, cursor.y)? {
-        let area = monitor.work_area();
-        let size = window.outer_size()?;
-        window.set_position(PhysicalPosition::new(
-            area.position.x + (area.size.width.saturating_sub(size.width) / 2) as i32,
-            area.position.y + (area.size.height.saturating_sub(size.height) / 2) as i32,
-        ))?;
-    }
-    window.show()?;
-    window.set_focus()?;
-    app.emit_to("quick", "quick:open", serde_json::json!({ "mode": "meme" }))
-}
 
 pub fn handle(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     if event.state != ShortcutState::Pressed {
@@ -31,15 +12,19 @@ pub fn handle(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     }
     let state = app.state::<AppState>();
     if state.lock().unwrap().shortcuts.first() == Some(shortcut) {
-        if let Err(error) = toggle_quick(app) {
+        if let Err(error) = crate::quick::show_quick(app, true) {
             eprintln!("切换快捷面板失败：{error}");
         }
         return;
     }
+    import_clipboard(app);
+}
+
+pub fn import_clipboard(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) = import_meme_from_clipboard(app.clone(), app.state(), None).await {
-            eprintln!("快捷键导入剪贴板失败：{error}");
+            crate::report_error(&app, format!("剪贴板导入失败：{error}"));
         }
     });
 }

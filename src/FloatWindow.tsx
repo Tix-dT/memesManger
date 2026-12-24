@@ -159,9 +159,6 @@ export function FloatWindow() {
     let settings: Settings
     function syncSettings(next: Settings) {
       if (next.aiMode !== 'ask' || !next.floatVisible) setQuestions(new Set())
-      if (settings?.floatVisible !== next.floatVisible) {
-        void (next.floatVisible ? current.show() : current.hide()).catch(showError)
-      }
       settings = next
     }
     const ready = invoke('get_settings').then(syncSettings)
@@ -197,7 +194,9 @@ export function FloatWindow() {
         }
         notify(meme.aiStatus === 'done' ? `已归类至 ${meme.category}` : `分类失败：${meme.aiError}`)
       }),
-      listen('float:toggle', ({ visible }) => visible ? current.show() : current.hide()),
+      listen('float:toggle', ({ visible }) => {
+        if (!visible) setExpanded(false)
+      }),
       current.onMoved(({ payload }) => {
         if (!dragging.current) return
         window.clearTimeout(saveTimer)

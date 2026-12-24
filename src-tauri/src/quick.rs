@@ -1,8 +1,8 @@
 use crate::{
     clipboard::copy_meme_to_clipboard,
     commands::get_settings,
-    contract::{ChatSendKey, Meme, PhraseResult, Settings},
-    storage::{message, AppState},
+    contract::{ChatSendKey, Meme, MemeSort, Phrase, PhraseResult, Settings},
+    storage::{message, sort_matches, AppState},
 };
 use std::{
     num::NonZeroUsize,
@@ -28,12 +28,11 @@ pub fn search_memes(
     let query = query.to_lowercase();
     let terms: Vec<_> = query.split_whitespace().collect();
     let library = state.lock().unwrap();
-    library
-        .meme_order
+    let matches = library
+        .memes
         .iter()
-        .map(|&i| &library.memes[i])
-        .filter(|meme| meme.search.matches(&terms))
-        .take(limit.map_or(9, NonZeroUsize::get))
+        .filter(|meme| meme.search.matches(&terms));
+    sort_matches(matches, Meme::rank, MemeSort::Smart, limit)
         .cloned()
         .collect()
 }
@@ -47,12 +46,11 @@ pub fn search_phrases(
     let query = query.to_lowercase();
     let terms: Vec<_> = query.split_whitespace().collect();
     let library = state.lock().unwrap();
-    library
-        .phrase_order
+    let matches = library
+        .phrases
         .iter()
-        .map(|&i| &library.phrases[i])
-        .filter(|phrase| phrase.search.matches(&terms))
-        .take(limit.map_or(9, NonZeroUsize::get))
+        .filter(|phrase| phrase.search.matches(&terms));
+    sort_matches(matches, Phrase::rank, MemeSort::Smart, limit)
         .map(|phrase| PhraseResult {
             variant_count: phrase.variants.len(),
             preview: phrase.variants[0].clone(),

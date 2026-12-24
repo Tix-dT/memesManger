@@ -1,7 +1,7 @@
 use crate::{
     contract::{Category, Meme, MemeEdit, MemeFilter, Settings, SyncReport},
     scan::{move_image, relative},
-    storage::{message, AppState, Library, DEFAULT_CATEGORY},
+    storage::{message, sort_matches, AppState, Library, DEFAULT_CATEGORY},
 };
 use chrono::Utc;
 use std::{fs, path::Path};
@@ -162,13 +162,14 @@ pub fn list_memes(state: State<AppState>, filter: Option<MemeFilter>) -> Vec<Mem
         .unwrap_or_default()
         .to_lowercase();
     let terms: Vec<_> = query.split_whitespace().collect();
-    state
-        .lock()
-        .unwrap()
+    let library = state.lock().unwrap();
+    let matches = library
         .memes
         .iter()
         .filter(|meme| category.is_none_or(|name| &meme.category == name))
-        .filter(|meme| meme.search.matches(&terms))
+        .filter(|meme| meme.search.matches(&terms));
+    let sort = filter.as_ref().and_then(|f| f.sort).unwrap_or_default();
+    sort_matches(matches, Meme::rank, sort, None)
         .cloned()
         .collect()
 }

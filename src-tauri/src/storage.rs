@@ -1,13 +1,17 @@
 use crate::contract::{
-    AiMode, AiStatus, Category, ChatSendKey, Meme, MemeMeta, Phrase, SearchIndex, Settings,
+    AiMode, AiStatus, Category, ChatSendKey, Meme, MemeMeta, MemeSort, Phrase, SearchIndex,
+    Settings,
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use pinyin::ToPinyin;
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
+    cmp::Ordering,
     collections::HashMap,
+    f64::consts::LN_2,
     fs::{self, File},
     io::{self, BufWriter, Write},
+    num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -22,15 +26,122 @@ pub struct Library {
     pub shortcuts: Vec<tauri_plugin_global_shortcut::Shortcut>,
     pub categories: Vec<String>,
     pub memes: Vec<Meme>,
-    pub meme_order: Vec<usize>,
     pub phrases: Vec<Phrase>,
-    pub phrase_order: Vec<usize>,
 }
 
-fn usage_order<T>(items: &[T], key: impl Fn(&T) -> (Option<&str>, u32, &str)) -> Vec<usize> {
-    let mut order: Vec<_> = (0..items.len()).collect();
-    order.sort_by_key(|&i| std::cmp::Reverse(key(&items[i])));
-    order
+pub fn effective_frequency(
+    use_count: u32,
+    use_frequency: f64,
+    last_used_at: Option<&str>,
+    now: DateTime<Utc>,
+) -> f64 {
+    let last = match last_used_at.and_then(|s| DateTime::parse_from_rfc3339(s).ok()) {
+        Some(last) => last,
+        None => return 0.0,
+    };
+    let base = match use_frequency > 0.0 {
+        true => use_frequency,
+        false => f64::from(use_count),
+    };
+    let days = now.signed_duration_since(last).as_seconds_f64().max(0.0) / 86_400.0;
+    base * (-LN_2 * days / 14.0).exp()
+}
+
+pub fn record_usage(
+    use_count: &mut u32,
+    use_frequency: &mut f64,
+    last_used_at: &mut Option<String>,
+    now: DateTime<Utc>,
+) {
+    *use_frequency =
+        effective_frequency(*use_count, *use_frequency, last_used_at.as_deref(), now) + 1.0;
+    *use_count += 1;
+    *last_used_at = Some(now.to_rfc3339());
+}
+
+pub struct Rank<'a> {
+    id: &'a str,
+    created_at: &'a str,
+    last_used_at: Option<&'a str>,
+    count: u32,
+    frequency: f64,
+}
+
+impl Meme {
+    pub fn rank(&self, now: DateTime<Utc>) -> Rank<'_> {
+        let meta = &self.meta;
+        let last_used_at = meta.last_used_at.as_deref();
+        Rank {
+            id: &meta.id,
+            created_at: &meta.created_at,
+            last_used_at,
+            count: meta.use_count,
+            frequency: effective_frequency(meta.use_count, meta.use_frequency, last_used_at, now),
+        }
+    }
+}
+
+impl Phrase {
+    pub fn rank(&self, now: DateTime<Utc>) -> Rank<'_> {
+        let last_used_at = self.last_used_at.as_deref();
+        Rank {
+            id: &self.id,
+            created_at: &self.created_at,
+            last_used_at,
+            count: self.use_count,
+            frequency: effective_frequency(self.use_count, self.use_frequency, last_used_at, now),
+        }
+    }
+}
+
+impl Rank<'_> {
+    fn compare(&self, other: &Self, sort: MemeSort) -> Ordering {
+        let recent = || other.last_used_at.cmp(&self.last_used_at);
+        let frequency = || other.frequency.total_cmp(&self.frequency);
+        let count = || other.count.cmp(&self.count);
+        match sort {
+            MemeSort::Smart | MemeSort::Recent => recent().then_with(frequency).then_with(count),
+            MemeSort::Frequency => frequency().then_with(count).then_with(recent),
+            MemeSort::Count => count().then_with(frequency).then_with(recent),
+            MemeSort::Newest => Ordering::Equal,
+        }
+        .then_with(|| other.created_at.cmp(self.created_at))
+        .then_with(|| self.id.cmp(other.id))
+    }
+}
+
+pub fn sort_matches<'a, T: 'a>(
+    items: impl Iterator<Item = &'a T>,
+    rank: impl Fn(&'a T, DateTime<Utc>) -> Rank<'a>,
+    sort: MemeSort,
+    limit: Option<NonZeroUsize>,
+) -> impl Iterator<Item = &'a T> {
+    let now = Utc::now();
+    let mut ranked: Vec<_> = items.map(|item| (item, rank(item, now))).collect();
+    match sort {
+        MemeSort::Smart => {
+            let recent_count = ranked
+                .iter()
+                .filter(|(_, key)| key.last_used_at.is_some())
+                .take(9)
+                .count();
+            if recent_count < ranked.len() {
+                ranked.select_nth_unstable_by(recent_count, |a, b| {
+                    a.1.compare(&b.1, MemeSort::Recent)
+                });
+            }
+            let (recent, remaining) = ranked.split_at_mut(recent_count);
+            recent.sort_unstable_by(|a, b| a.1.compare(&b.1, MemeSort::Recent));
+            if limit.is_none_or(|n| n.get() > recent_count) {
+                remaining.sort_unstable_by(|a, b| a.1.compare(&b.1, MemeSort::Frequency));
+            }
+        }
+        _ => ranked.sort_unstable_by(|a, b| a.1.compare(&b.1, sort)),
+    }
+    if let Some(limit) = limit {
+        ranked.truncate(limit.get());
+    }
+    ranked.into_iter().map(|(item, _)| item)
 }
 
 pub fn message(error: impl std::fmt::Display) -> String {
@@ -104,8 +215,6 @@ impl Library {
             shortcuts: Vec::new(),
             categories: Vec::new(),
             memes: Vec::new(),
-            meme_order: Vec::new(),
-            phrase_order: usage_order(&phrases, Phrase::rank),
             phrases,
             root,
         };
@@ -126,19 +235,11 @@ impl Library {
     }
 
     pub fn set_memes(&mut self, memes: Vec<Meme>) {
-        self.meme_order = usage_order(&memes, |meme| {
-            (
-                meme.meta.last_used_at.as_deref(),
-                meme.meta.use_count,
-                &meme.meta.created_at,
-            )
-        });
         self.memes = memes;
     }
 
     pub fn save_phrases(&mut self, phrases: Vec<Phrase>) -> io::Result<()> {
         write_json(&self.root.join("phrases.json"), &phrases)?;
-        self.phrase_order = usage_order(&phrases, Phrase::rank);
         self.phrases = phrases;
         Ok(())
     }
@@ -190,6 +291,7 @@ impl MemeMeta {
             ai_status: AiStatus::Pending,
             ai_error: None,
             use_count: 0,
+            use_frequency: 0.0,
             last_used_at: None,
             created_at: now.clone(),
             updated_at: now,

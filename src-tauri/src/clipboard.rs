@@ -1,7 +1,7 @@
 use crate::{
     contract::ImportedMeme,
     import::{import_meme_url, Incoming},
-    storage::{message, AppState},
+    storage::{message, record_usage, AppState},
 };
 use chrono::Utc;
 use clipboard_win::{
@@ -91,8 +91,12 @@ pub fn copy_meme_to_clipboard(
         clipboard_win::empty().map_err(message)?;
         raw::set_file_list(&[&meme.file_path]).map_err(message)?;
     }
-    meme.meta.use_count += 1;
-    meme.meta.last_used_at = Some(Utc::now().to_rfc3339());
+    record_usage(
+        &mut meme.meta.use_count,
+        &mut meme.meta.use_frequency,
+        &mut meme.meta.last_used_at,
+        Utc::now(),
+    );
     library.update(&app, index, meme)?;
     Ok(())
 }

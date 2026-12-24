@@ -54,6 +54,8 @@ pub struct MemeMeta {
     pub ai_status: AiStatus,
     pub ai_error: Option<String>,
     pub use_count: u32,
+    #[serde(default)]
+    pub use_frequency: f64,
     pub last_used_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -87,6 +89,8 @@ pub struct Phrase {
     #[serde(deserialize_with = "variants")]
     pub variants: Vec<String>,
     pub use_count: u32,
+    #[serde(default)]
+    pub use_frequency: f64,
     pub last_used_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -146,10 +150,22 @@ pub struct Settings {
     pub ai_prompt: String,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum MemeSort {
+    #[default]
+    Smart,
+    Recent,
+    Frequency,
+    Count,
+    Newest,
+}
+
 #[derive(Deserialize)]
 pub struct MemeFilter {
     pub category: Option<String>,
     pub query: Option<String>,
+    pub sort: Option<MemeSort>,
 }
 
 #[derive(Deserialize)]

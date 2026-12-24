@@ -2,7 +2,7 @@ use crate::{
     commands::valid_name,
     contract::{ImportFailure, ImportReport},
     import::{import_batch, import_url, ImportSource},
-    storage::{message, AppState},
+    storage::{message, record_usage, AppState},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::Utc;
@@ -186,8 +186,12 @@ pub async fn start_meme_drag(
         let mut library = state.lock().unwrap();
         let index = library.index(&id)?;
         let mut meme = library.memes[index].clone();
-        meme.meta.use_count += 1;
-        meme.meta.last_used_at = Some(Utc::now().to_rfc3339());
+        record_usage(
+            &mut meme.meta.use_count,
+            &mut meme.meta.use_frequency,
+            &mut meme.meta.last_used_at,
+            Utc::now(),
+        );
         library.update(&app, index, meme)?;
         Ok(true)
     })

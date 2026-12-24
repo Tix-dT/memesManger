@@ -1,6 +1,6 @@
 use crate::{
     contract::{Phrase, PhraseEdit, SearchIndex},
-    storage::{message, AppState, Library},
+    storage::{message, record_usage, AppState, Library},
 };
 use chrono::Utc;
 use clipboard_win::{raw, Clipboard};
@@ -8,14 +8,6 @@ use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
 impl Phrase {
-    pub fn rank(&self) -> (Option<&str>, u32, &str) {
-        (
-            self.last_used_at.as_deref(),
-            self.use_count,
-            &self.created_at,
-        )
-    }
-
     pub fn reindex(&mut self) {
         self.search = SearchIndex::new(format!(
             "{} {} {}",
@@ -59,9 +51,14 @@ impl Library {
             raw::set_string(text).map_err(message)?;
         }
         phrase.last_variant = Some(text.clone());
-        phrase.use_count += 1;
-        phrase.updated_at = Utc::now().to_rfc3339();
-        phrase.last_used_at = Some(phrase.updated_at.clone());
+        let now = Utc::now();
+        record_usage(
+            &mut phrase.use_count,
+            &mut phrase.use_frequency,
+            &mut phrase.last_used_at,
+            now,
+        );
+        phrase.updated_at = now.to_rfc3339();
         self.commit_phrases(app, phrases)
     }
 }
@@ -95,6 +92,7 @@ pub fn upsert_phrase(
             keywords: phrase.keywords,
             variants: phrase.variants,
             use_count: 0,
+            use_frequency: 0.0,
             last_used_at: None,
             created_at: now.clone(),
             updated_at: now,

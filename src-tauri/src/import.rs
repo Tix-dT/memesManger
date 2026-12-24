@@ -117,6 +117,39 @@ impl Library {
     }
 }
 
+pub enum ImportSource {
+    File(PathBuf),
+    Bytes(String, Result<Vec<u8>, String>),
+}
+
+pub fn import_batch(
+    app: &AppHandle,
+    state: &AppState,
+    sources: impl IntoIterator<Item = ImportSource>,
+    category: Option<String>,
+) -> Result<ImportReport, String> {
+    let mut library = state.lock().unwrap();
+    let dir = library.category_dir(category.as_deref().unwrap_or(DEFAULT_CATEGORY))?;
+    let mut memes = library.memes.clone();
+    let mut report = ImportReport::default();
+    for source in sources {
+        let (path, incoming) = match source {
+            ImportSource::File(path) => (path.display().to_string(), Incoming::file(&path)),
+            ImportSource::Bytes(name, bytes) => {
+                let incoming =
+                    bytes.and_then(|data| Incoming::read(name.as_str().into(), data.as_slice()));
+                (name, incoming)
+            }
+        };
+        match incoming.and_then(|image| image.stage(&library, &dir, &mut memes)) {
+            Ok(imported) => report.imported.push(imported),
+            Err(error) => report.failed.push(ImportFailure { path, error }),
+        }
+    }
+    library.finish_import(app, memes)?;
+    Ok(report)
+}
+
 #[tauri::command]
 pub async fn import_meme_files(
     app: AppHandle,
@@ -124,20 +157,14 @@ pub async fn import_meme_files(
     paths: Vec<String>,
     category: Option<String>,
 ) -> Result<ImportReport, String> {
-    let mut library = state.lock().unwrap();
-    let dir = library.category_dir(category.as_deref().unwrap_or(DEFAULT_CATEGORY))?;
-    let mut memes = library.memes.clone();
-    let mut report = ImportReport::default();
-    for path in paths {
-        match Incoming::file(Path::new(&path))
-            .and_then(|image| image.stage(&library, &dir, &mut memes))
-        {
-            Ok(imported) => report.imported.push(imported),
-            Err(error) => report.failed.push(ImportFailure { path, error }),
-        }
-    }
-    library.finish_import(&app, memes)?;
-    Ok(report)
+    import_batch(
+        &app,
+        &state,
+        paths
+            .into_iter()
+            .map(|path| ImportSource::File(path.into())),
+        category,
+    )
 }
 
 #[tauri::command]
@@ -151,7 +178,26 @@ pub async fn import_meme_url(
     if !matches!(url.scheme(), "http" | "https") {
         return Err("仅支持 HTTP 或 HTTPS 图片链接".into());
     }
-    let response = reqwest::get(url)
+    import_url(&app, &state, url, category, None, None).await
+}
+
+pub async fn import_url(
+    app: &AppHandle,
+    state: &AppState,
+    url: reqwest::Url,
+    category: Option<String>,
+    referer: Option<&str>,
+    user_agent: Option<&str>,
+) -> Result<ImportedMeme, String> {
+    let mut request = reqwest::Client::new().get(url);
+    if let Some(agent) = user_agent {
+        request = request.header(reqwest::header::USER_AGENT, agent);
+    }
+    if let Some(source) = referer {
+        request = request.header(reqwest::header::REFERER, source);
+    }
+    let response = request
+        .send()
         .await
         .map_err(message)?
         .error_for_status()
@@ -165,5 +211,5 @@ pub async fn import_meme_url(
         name.into(),
         response.bytes().await.map_err(message)?.as_ref(),
     )?
-    .import(&app, &state, category)
+    .import(app, state, category)
 }

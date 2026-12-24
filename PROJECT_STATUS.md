@@ -1,10 +1,16 @@
-# 表情管家 · GIF 识别、模型获取与图片测试
+# 表情管家 · Windows 主窗与悬浮窗原生拖入
 
 2026-12-24 · Windows x64 发布版。功能验收由用户在 Windows 桌面完成。接口和默认值见 [接口契约](docs/CONTRACT.md)，各步记录见 [实施历史](docs/PROJECT_HISTORY.md)。
 
 ## 运行与验收
 
-从系统托盘退出旧版。把 `memes-manager-ai-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+从系统托盘退出旧版。把 `memes-manager-drop-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+
+### Windows 原生拖入验收
+
+1. 启动后向主窗拖入本地 GIF 和 PNG，再向完整悬浮球拖入微信或 QQ 的动图。检查表情库和托盘「打开表情目录」，来源提供 GIF 原图时应保留动画。向另一窗口重复拖入同一文件，数量应保持不变。
+2. 通过托盘隐藏再显示悬浮窗，从浏览器拖入一张网页图片。再关闭悬浮窗并退出应用，重启后从「软件设置」开启悬浮窗，确认仍可拖图入库。
+3. 本轮验收以图库和落盘文件为准。下一步在主窗和悬浮窗用 `attach_drop_target` 补挂，按[接口契约](docs/CONTRACT.md#tauri-events)接入 `drag:hover`、`drag:result`，恢复贴边拖入展开、高亮及重复和失败提示。前端无需再次导入。
 
 ### AI 模型列表验收
 
@@ -21,14 +27,14 @@
 ### 聊天表情原图导入验收
 
 1. 从微信或 QQ 拖一张 GIF 到悬浮球，再复制另一张动图按 `Alt+Shift+C`。点托盘「打开表情目录」核对文件。聊天软件提供 GIF 原图时，入库文件应为 `.gif`，表情库中可播放。若只提供静态 JPEG 或位图，保存结果也只能是静图。
-2. 把本地 GIF 的副本改为 `.jpg` 或去掉后缀，拖到主窗。新图应以 `.gif` 保存，外部文件名保持原样。再拖入同一份原图应提示已存在。
+2. 把本地 GIF 的副本改为 `.jpg` 或去掉后缀，拖到主窗。新图应以 `.gif` 保存，外部文件名保持原样。再拖入同一份原图，图库数量应保持不变。
 3. 在「导入本地图片」选择 APNG、JFIF、BMP，确认入库并刷新目录后仍可预览。无后缀文件可切换到「所有文件」选择。
 
 ### 悬浮窗贴边验收
 
 1. 在托盘右键选「重置悬浮窗位置」。即使之前隐藏了悬浮窗，也应在主屏右侧中间看到完整悬浮球，距工作区右边缘 32 个逻辑像素。
 2. 分别把球拖到左右工作区边缘 16 个逻辑像素以内松手。鼠标移开 600 毫秒后应留下 12 个逻辑像素宽的蓝色把手。悬停唤出，按住向桌面内拖离边缘后应恢复自由移动。拖过上下边界松手，球应完整回到工作区。
-3. 将图片拖到把手上，应展开并高亮，松手可入库。展开表情库或等待 AI 分类确认时，移开鼠标应保持展开。关闭预览或处理完询问和提示后，悬浮球应回到原位。
+3. 接入原生拖入事件后，将图片拖到把手上应展开并高亮，松手可入库。展开表情库或等待 AI 分类确认时，移开鼠标应保持展开。关闭预览或处理完询问和提示后，悬浮球应回到原位。
 4. 贴边后从托盘退出并重开，应恢复停靠位置。多屏时可拖到副屏松手，检查吸附位置和缩放，再用托盘重置回主屏。
 
 ### Windows 端到端验收
@@ -86,9 +92,9 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-wi
 ```bash
 pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu
 cd src-tauri/target/x86_64-pc-windows-gnu/release
-python3 -m zipfile -c memes-manager-ai-windows-x64.zip memes-manager.exe WebView2Loader.dll
+python3 -m zipfile -c memes-manager-drop-windows-x64.zip memes-manager.exe WebView2Loader.dll
 ```
 
 产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时保留 exe 和 DLL 两个文件。无需安装 Windows Rust。
 
-本步已通过 TypeScript 类型检查、Vite 生产构建、Rust 格式检查、Windows GNU Clippy（警告视作错误）和 Tauri release 链接。已检查生成的窗口权限、前端资源引用、PE 架构、DLL 依赖与 ZIP 完整性。前端没有线上 CDN 资源引用。未运行应用或行为测试。
+本步已通过 TypeScript 类型检查、Vite 生产构建、Rust 格式检查、Windows GNU Clippy（警告视作错误）和 Tauri release 链接。已核对 Windows x64 架构、OLE 导入符号和便携 ZIP 完整性。未运行应用或行为测试。

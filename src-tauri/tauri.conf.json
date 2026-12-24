@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "dragDropEnabled": false,
         "title": "表情管家",
         "url": "index.html#main",
         "width": 1080,
@@ -22,6 +23,7 @@
       },
       {
         "label": "float",
+        "dragDropEnabled": false,
         "title": "悬浮窗",
         "url": "index.html#float",
         "width": 64,

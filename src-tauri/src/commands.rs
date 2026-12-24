@@ -267,10 +267,12 @@ pub fn update_settings(
     if visibility_changed {
         let float = app.get_webview_window("float").unwrap();
         match visible {
-            true => float.show(),
-            false => float.hide(),
+            true => {
+                float.show().map_err(message)?;
+                crate::drag_drop::attach_drop_target(float)?;
+            }
+            false => float.hide().map_err(message)?,
         }
-        .map_err(message)?;
         app.emit_to(
             "float",
             "float:toggle",

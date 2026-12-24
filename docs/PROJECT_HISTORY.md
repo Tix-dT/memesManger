@@ -51,3 +51,7 @@
 ## 2026-12-24 · AI 图片识别测试
 
 「软件设置」可用当前表单配置选择本地图片测试，成功后显示实际发送的预览、采样帧数、模型、耗时和分类建议，不写库。TypeScript、Vite、Rust 格式、Windows GNU Clippy、Tauri 发布构建和便携包完整性检查通过。已用 Chromium 复核 1080×720 设置页静态布局，功能由用户按[图片测试验收](../PROJECT_STATUS.md#ai-图片测试验收)确认。
+
+## 2026-12-24 · Windows 主窗与悬浮窗原生拖入
+
+主窗启动和悬浮窗显示后注册 OLE 拖入目标，松手时同步取出路径、虚拟文件内容、内存图片或链接，后台复用原有导入与 AI 流程。新增 `attach_drop_target`、`drag:hover` 和 `drag:result`，前端接线留到下一步。Rust 格式、Windows GNU Clippy、TypeScript、Vite、Windows 发布构建及便携包完整性检查通过。实际拖入由用户按[原生拖入验收](../PROJECT_STATUS.md#windows-原生拖入验收)确认。

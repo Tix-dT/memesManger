@@ -4,6 +4,7 @@ mod ai;
 mod clipboard;
 mod commands;
 pub mod contract;
+mod drag_drop;
 mod import;
 mod phrases;
 mod quick;
@@ -96,6 +97,7 @@ fn main() {
         .on_window_event(|window, event| {
             let app = window.app_handle();
             let result = match event {
+                WindowEvent::Destroyed => return drag_drop::detach(window.label()),
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     match window.label() {
@@ -129,6 +131,7 @@ fn main() {
             commands::get_settings,
             commands::update_settings,
             commands::save_float_position,
+            drag_drop::attach_drop_target,
             drag_float_window,
             set_float_bounds,
             commands::open_data_dir,
@@ -168,10 +171,13 @@ fn main() {
                     ))?;
                 }
             }
+            let main = app.get_webview_window("main").unwrap();
             if library.settings.float_visible {
                 float.show()?;
-                app.get_webview_window("main").unwrap().set_focus()?;
+                drag_drop::attach_drop_target(float)?;
+                main.set_focus()?;
             }
+            drag_drop::attach_drop_target(main)?;
             if let Err(error) = commands::set_autostart(app.handle(), library.settings.autostart) {
                 report_error(app.handle(), error);
             }

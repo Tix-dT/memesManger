@@ -71,6 +71,7 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | delete_category | `{ name: string }` | void | 先将图片移入「未分类」再删目录。含未入库文件或子目录时拒绝删除 |
 | list_memes | `{ filter?: MemeFilter }` | Meme[] | 省略筛选时返回全部记录 |
 | rescan_library | — | SyncReport | 重新比对磁盘 |
+| attach_drop_target | — | void | Rust 返回 `Result<(), String>`。从调用窗口取标签，仅处理 `main` 和 `float`。重复调用仅补挂新 HWND |
 | import_meme_files | `{ paths: string[], category?: string }` | ImportReport | 绝对路径，逐项导入 |
 | import_meme_url | `{ url: string, category?: string }` | ImportedMeme | 下载 HTTP/HTTPS 图片 |
 | import_meme_from_clipboard | `{ category?: string }` | ImportedMeme | 依次尝试 GIF、WebP、APNG 原始数据，CF_HDROP 首张有效图片，PNG、JPEG、BMP 原始数据，位图，图片链接 |
@@ -85,6 +86,10 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | open_data_dir | — | void | 用资源管理器打开当前库 |
 
 启动时 Rust 按当前库的 `autostart` 注册当前 exe 或移除 Windows 登录启动项，按 `floatVisible` 恢复悬浮窗。保存时自启开关变更由 Rust 调用 `tauri-plugin-autostart`，插件失败时返回错误。托盘切换悬浮窗和关闭悬浮窗复用设置保存流程。主窗关闭时隐藏，托盘「退出应用」结束进程。
+
+Windows 启动时自动挂载主窗，悬浮窗在启动、设置或托盘操作使其显示后挂载。Rust 关闭 WebView2 外部拖放，注册顶层窗口及子窗口的 OLE 目标，销毁时撤销。前端可在窗口就绪后调用 `attach_drop_target` 补挂。拖入已由 Rust 保存，前端收到事件后无需再调用导入命令。
+
+松手时依次读取本地路径、虚拟文件流、原始图片（GIF、WebP、APNG 优先，再取 PNG、JPEG、DIB）、网页图片或链接。内存图片以 `drop_<毫秒时间戳>` 命名，DIB 补 BMP 文件头。后台按路径、Base64 图片数据或 HTTP(S) 地址导入，网页下载带浏览器 User-Agent，有可用的 `SourceURL` 时发送 Referer。沿用内容去重、后缀修正与 AI 设置。
 
 三个导入命令省略 `category` 时使用「未分类」。指定分类须为已有一级目录。
 
@@ -129,6 +134,8 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 
 | 事件 | Payload | 时机与接收方 |
 | --- | --- | --- |
+| drag:hover | `{ active: boolean }` | 仅发给拖入的窗口。支持的格式进入时为 true，离开或松手开始读取时为 false。自身拖出时不触发 |
+| drag:result | ImportReport | 仅发给拖入的窗口，后台导入结束后每批一次。payload 直接包含 `imported` 和 `failed`，去重命中在 `imported` 中标记 `deduplicated: true` |
 | meme:imported | Meme | 每实际新增一张，载荷不含 deduplicated |
 | meme:updated | Meme | 编辑、移动或使用计数变化 |
 | meme:deleted | `{ id: string }` | 删除成功 |

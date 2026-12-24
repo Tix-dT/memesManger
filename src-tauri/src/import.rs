@@ -6,12 +6,16 @@ use crate::{
 };
 use image::ImageFormat;
 use percent_encoding::percent_decode_str;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+};
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
 pub struct Incoming {
-    pub name: String,
+    pub name: PathBuf,
     pub bytes: Vec<u8>,
 }
 
@@ -20,14 +24,25 @@ impl Incoming {
         if !path.is_absolute() || !path.is_file() {
             return Err("请提供已存在的图片文件绝对路径".into());
         }
-        let format = image_format(path).ok_or("仅支持 JPG、JPEG、PNG、GIF 和 WebP")?;
-        let bytes = fs::read(path).map_err(message)?;
+        Self::read(
+            path.file_name().unwrap().into(),
+            BufReader::new(fs::File::open(path).map_err(message)?),
+        )
+    }
+
+    pub fn read(mut name: PathBuf, mut source: impl BufRead) -> Result<Self, String> {
+        let format = image::guess_format(source.fill_buf().map_err(message)?)
+            .ok()
+            .filter(ImageFormat::reading_enabled)
+            .ok_or("无法识别图片，支持 JPG、JPEG、JFIF、PNG、APNG、GIF、WebP 和 BMP")?;
+        let mut bytes = Vec::new();
+        source.read_to_end(&mut bytes).map_err(message)?;
         image::load_from_memory_with_format(&bytes, format)
             .map_err(|e| format!("图片格式无效：{e}"))?;
-        Ok(Self {
-            name: path.file_name().unwrap().to_string_lossy().into_owned(),
-            bytes,
-        })
+        if image_format(&name) != Some(format) {
+            name.set_extension(format.extensions_str()[0]);
+        }
+        Ok(Self { name, bytes })
     }
 
     fn stage(
@@ -143,27 +158,12 @@ pub async fn import_meme_url(
         .map_err(message)?;
     let segment = response.url().path().rsplit('/').next().unwrap();
     let mut name = percent_decode_str(segment).decode_utf8_lossy().into_owned();
-    let bytes = response.bytes().await.map_err(message)?;
-    let format = image::guess_format(&bytes).map_err(|_| "链接未返回有效图片")?;
-    if !matches!(
-        format,
-        ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::Gif | ImageFormat::WebP
-    ) {
-        return Err("仅支持 JPG、JPEG、PNG、GIF 和 WebP".into());
-    }
-    image::load_from_memory_with_format(&bytes, format).map_err(message)?;
     if !valid_name(&name) {
         name = Uuid::new_v4().to_string();
     }
-    if image_format(Path::new(&name)) != Some(format) {
-        name = Path::new(&name)
-            .with_extension(format.extensions_str()[0])
-            .display()
-            .to_string();
-    }
-    Incoming {
-        name,
-        bytes: bytes.into(),
-    }
+    Incoming::read(
+        name.into(),
+        response.bytes().await.map_err(message)?.as_ref(),
+    )?
     .import(&app, &state, category)
 }

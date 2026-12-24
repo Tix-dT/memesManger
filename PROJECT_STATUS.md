@@ -1,10 +1,16 @@
-# 表情管家 · 悬浮窗贴边收起
+# 表情管家 · 聊天表情原图导入
 
 2026-12-24 · Windows x64 发布版。功能验收由用户在 Windows 桌面完成。接口和默认值见 [接口契约](docs/CONTRACT.md)，各步记录见 [实施历史](docs/PROJECT_HISTORY.md)。
 
 ## 运行与验收
 
-从系统托盘退出旧版。把 `memes-manager-dock-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+从系统托盘退出旧版。把 `memes-manager-images-windows-x64.zip` 解压到 Windows 本地固定目录，保留同目录的 `memes-manager.exe` 和 `WebView2Loader.dll`，双击 exe。运行需要 WebView2 Runtime，发布版已内嵌前端，无需启动 Vite。开机自启使用当前 exe 的路径。
+
+### 聊天表情原图导入验收
+
+1. 从微信或 QQ 拖一张 GIF 到悬浮球，再复制另一张动图按 `Alt+Shift+C`。点托盘「打开表情目录」核对文件。聊天软件提供 GIF 原图时，入库文件应为 `.gif`，表情库中可播放。若只提供静态 JPEG 或位图，保存结果也只能是静图。
+2. 把本地 GIF 的副本改为 `.jpg` 或去掉后缀，拖到主窗。新图应以 `.gif` 保存，外部文件名保持原样。再拖入同一份原图应提示已存在。
+3. 在「导入本地图片」选择 APNG、JFIF、BMP，确认入库并刷新目录后仍可预览。无后缀文件可切换到「所有文件」选择。
 
 ### 悬浮窗贴边验收
 
@@ -68,7 +74,7 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-wi
 ```bash
 pnpm tauri build --no-bundle --target x86_64-pc-windows-gnu
 cd src-tauri/target/x86_64-pc-windows-gnu/release
-python3 -m zipfile -c memes-manager-dock-windows-x64.zip memes-manager.exe WebView2Loader.dll
+python3 -m zipfile -c memes-manager-images-windows-x64.zip memes-manager.exe WebView2Loader.dll
 ```
 
 产物目录为 `src-tauri/target/x86_64-pc-windows-gnu/release/`，前端输出在 `dist/`。发布时保留 exe 和 DLL 两个文件。无需安装 Windows Rust。

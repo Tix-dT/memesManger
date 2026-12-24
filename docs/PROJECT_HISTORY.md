@@ -35,3 +35,7 @@
 ## 2026-12-24 · 悬浮窗贴边收起
 
 拖动松手后按鼠标所在屏幕的工作区吸附或修正位置，只保存完整悬浮球坐标。左右把手支持悬停和拖图唤出，托盘可重置到主屏。TypeScript、Vite、Rust 格式、Windows GNU Clippy、Tauri 发布构建和 ZIP 完整性检查通过，已看桌面静态预览。Windows 交互由用户按[悬浮窗贴边验收](../PROJECT_STATUS.md#悬浮窗贴边验收)确认。
+
+## 2026-12-24 · 聊天表情原图导入
+
+拖入、选择文件、直链和剪贴板原图按内容识别，入库时修正缺失或错误的后缀，增加 JFIF、APNG、BMP。剪贴板优先读取 GIF、WebP 和 APNG 数据。TypeScript、Vite、Rust 格式、Windows GNU Clippy、Tauri 发布构建和 ZIP 完整性检查通过。微信、QQ 拖入与复制由用户按[聊天表情原图导入验收](../PROJECT_STATUS.md#聊天表情原图导入验收)确认。

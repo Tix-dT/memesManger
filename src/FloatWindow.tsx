@@ -235,7 +235,7 @@ export function FloatWindow() {
       getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type === 'over') return
         if (payload.type === 'enter') {
-          setHighlight(payload.paths.some(path => /\.(jpe?g|png|gif|webp)$/i.test(path)))
+          setHighlight(payload.paths.length > 0)
           return
         }
         setHighlight(false)

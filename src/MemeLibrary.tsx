@@ -34,7 +34,10 @@ export default function MemeLibrary({ library, query, setQuery, importFiles, sho
   function chooseFiles() {
     void open({
       multiple: true,
-      filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }],
+      filters: [
+        { name: '图片', extensions: ['jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'bmp'] },
+        { name: '所有文件', extensions: ['*'] },
+      ],
     }).then(paths => {
       if (paths) importFiles(paths)
     }, showError)

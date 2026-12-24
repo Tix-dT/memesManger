@@ -15,9 +15,9 @@ Step 2、4 已注册文件库、设置、短语与快捷面板命令。Step 6 �
 ```
 
 - 默认根目录为 Tauri `app_local_data_dir()`，即 `%LOCALAPPDATA%\com.memesmanager.desktop`。启动时读取该目录的 `settings.json`，由其中的绝对路径 `dataDir` 选择当前库。自定义库首次沿用该配置，之后读写库内的 `settings.json`。设置保存不搬迁库。
-- 文件系统决定表情是否存在及其分类。只索引 `memes/<分类>/<原文件名>` 这一级图片，支持 JPG、JPEG、PNG、GIF、WebP，扩展名忽略大小写。直接放到 `memes/` 的图片会移入「未分类」。分类是一级目录名 `category: string`，没有分类表或数字外键。启动时建立「未分类」，始终排第一，禁止改名或删除。
+- 文件系统决定表情是否存在及其分类。只索引 `memes/<分类>/<原文件名>` 这一级图片，支持 JPG、JPEG、JFIF、PNG、APNG、GIF、WebP、BMP，目录扫描要求扩展名与内容匹配，忽略大小写。直接放到 `memes/` 的图片会移入「未分类」。分类是一级目录名 `category: string`，没有分类表或数字外键。启动时建立「未分类」，始终排第一，禁止改名或删除。
 - 三个 JSON 文件均用 UTF-8。Rust 串行写入，在目标同目录写完整临时文件，刷新并关闭后原子 rename 替换目标。禁止先删旧文件。成功后再通知窗口。无数据库。
-- `relPath` 相对 `dataDir`，统一使用正斜线，如 `memes/开心/笑.gif`。本地导入复制原文件。手动改分类和 AI 分类都移动原文件，保留文件名。导入或移动时遇到重名依次追加 `_2`、`_3`，不覆盖。URL 取下载地址末段并按实际格式补正扩展名，无可用名称时使用 UUID。剪贴板位图命名为 `clipboard_<毫秒时间戳>.png`。
+- `relPath` 相对 `dataDir`，统一使用正斜线，如 `memes/开心/笑.gif`。拖入、选择文件、直链和剪贴板原图均按文件头识别并解码验证，原始字节直接入库。后缀缺失或不匹配时只修正入库副本的后缀。手动改分类和 AI 分类都移动原文件，保留文件名。导入或移动时遇到重名依次追加 `_2`、`_3`，不覆盖。URL 取下载地址末段，无可用名称时使用 UUID。剪贴板中的图片数据以 `clipboard_<毫秒时间戳>` 命名，按格式补后缀。仅有位图时保存为静态 PNG。
 - 启动、手动刷新和 500 ms 防抖监听共用扫描逻辑。先匹配路径与内容均未变的文件，再对余项按 SHA-256 唯一配对，移动或改名时保留 ID 和编辑、使用记录。同路径内容替换更新指纹，其余新增或移除。相同内容的多个文件各有一条记录。目录改名时同步更新其下所有相对路径。不存在的文件不靠 JSON 恢复。
 - `Meme` 在 `MemeMeta` 顶层增加 `category, filePath, pinyin, initials` 四个字符串。绝对路径 `filePath` 供 `convertFileSrc(meme.filePath)` 预览。启动及编辑时根据标题、分类、文件名、标签、关键词与描述生成小写无声调全拼和首字母。这四个字段都不写入 JSON。短语搜索串也仅在内存生成。
 - 启动时用 `asset_protocol_scope().allow_directory(data_dir.join("memes"), true)` 仅授权当前库的图片目录。
@@ -73,7 +73,7 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | rescan_library | — | SyncReport | 重新比对磁盘 |
 | import_meme_files | `{ paths: string[], category?: string }` | ImportReport | 绝对路径，逐项导入 |
 | import_meme_url | `{ url: string, category?: string }` | ImportedMeme | 下载 HTTP/HTTPS 图片 |
-| import_meme_from_clipboard | `{ category?: string }` | ImportedMeme | 依次尝试 CF_HDROP 首张有效图片、位图、图片链接 |
+| import_meme_from_clipboard | `{ category?: string }` | ImportedMeme | 依次尝试 GIF、WebP、APNG 原始数据，CF_HDROP 首张有效图片，PNG、JPEG、BMP 原始数据，位图，图片链接 |
 | update_meme | `{ meme: MemeEdit }` | Meme | 分类变动时移动文件 |
 | delete_meme | `{ id: string }` | void | 删除文件和索引项 |
 | copy_meme_to_clipboard | `{ id: string }` | void | 用 CF_HDROP 复制原文件绝对路径并计次 |

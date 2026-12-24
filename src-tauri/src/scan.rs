@@ -16,13 +16,9 @@ use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS};
 use windows::{core::HSTRING, Win32::Storage::FileSystem::MoveFileW};
 
 pub fn image_format(path: &Path) -> Option<ImageFormat> {
-    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "jpg" | "jpeg" => Some(ImageFormat::Jpeg),
-        "png" => Some(ImageFormat::Png),
-        "gif" => Some(ImageFormat::Gif),
-        "webp" => Some(ImageFormat::WebP),
-        _ => None,
-    }
+    ImageFormat::from_path(path)
+        .ok()
+        .filter(ImageFormat::reading_enabled)
 }
 
 pub fn fingerprint(bytes: &[u8]) -> String {

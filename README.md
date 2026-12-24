@@ -15,3 +15,9 @@ cd memesManger
 ```
 
 查看 [Windows 运行与构建说明](PROJECT_STATUS.md) 和 [项目历史](docs/PROJECT_HISTORY.md)。
+
+## 许可协议
+
+本项目采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。除协议列明的排除对象外，使用者可按条款使用、修改、分发和商用。分发时须保留版权声明、许可声明和第 2 节的限制。
+
+本协议不向 Anthropic 及其关联方授予训练、评测等使用权。独立开发者仍可为自己的项目使用 Claude Code 等工具。具体范围见[协议原文](LICENSE)第 2 节。

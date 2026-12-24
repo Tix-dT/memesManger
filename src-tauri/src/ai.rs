@@ -154,52 +154,105 @@ impl Settings {
     }
 }
 
+fn endpoint(base_url: &str, api_key: &str, route: &str) -> Result<reqwest::Url, String> {
+    if base_url.trim().is_empty() || api_key.is_empty() {
+        return Err("请填写 AI 服务地址和 API Key".into());
+    }
+    let mut url = reqwest::Url::parse(base_url.trim()).map_err(|_| "请填写有效的 AI 服务地址")?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("AI 服务地址仅支持 HTTP 或 HTTPS".into());
+    }
+    let path = url
+        .path()
+        .trim_end_matches('/')
+        .trim_end_matches("/chat/completions");
+    url.set_path(&format!("{path}/{route}"));
+    Ok(url)
+}
+
+async fn ai_response(request: reqwest::RequestBuilder, api_key: &str) -> Result<Value, String> {
+    let response = request
+        .bearer_auth(api_key)
+        .send()
+        .await
+        .map_err(|error| error.without_url().to_string())?;
+    let status = response.status();
+    let data = response
+        .json::<Value>()
+        .await
+        .map_err(|_| format!("AI 服务返回 HTTP {status}，未收到 JSON，请检查服务地址"))?;
+    if !status.is_success() || !data["error"].is_null() {
+        let detail = data["error"]["message"]
+            .as_str()
+            .unwrap_or("AI 请求失败")
+            .replace(api_key, "***");
+        return Err(format!(
+            "HTTP {status}：{}",
+            detail.chars().take(160).collect::<String>()
+        ));
+    }
+    Ok(data)
+}
+
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct ModelList {
+    data: Vec<Model>,
+    #[serde(default)]
+    has_more: bool,
+    last_id: Option<String>,
+}
+
+#[tauri::command]
+pub async fn list_ai_models(
+    ai_base_url: String,
+    ai_api_key: String,
+) -> Result<Vec<String>, String> {
+    let api_key = ai_api_key.trim();
+    let url = endpoint(&ai_base_url, api_key, "models")?;
+    let client = reqwest::Client::new();
+    let mut models = Vec::new();
+    let mut after = None;
+    loop {
+        let request = client
+            .get(url.clone())
+            .timeout(Duration::from_secs(15))
+            .query(&[("after", &after)]);
+        let page: ModelList = serde_json::from_value(ai_response(request, api_key).await?)
+            .map_err(|_| "AI 服务未返回模型列表，请手动填写模型名")?;
+        models.extend(page.data.into_iter().map(|model| model.id));
+        if !page.has_more {
+            break;
+        }
+        after = Some(page.last_id.ok_or("AI 服务未返回下一页的模型标识")?);
+    }
+    models.sort_unstable();
+    models.dedup();
+    Ok(models)
+}
+
 impl AiConnection {
     fn validated(mut self) -> Result<Self, String> {
-        self.ai_base_url = self.ai_base_url.trim().to_owned();
         self.ai_api_key = self.ai_api_key.trim().to_owned();
         self.ai_model = self.ai_model.trim().to_owned();
-        if self.ai_base_url.is_empty() || self.ai_api_key.is_empty() || self.ai_model.is_empty() {
-            return Err("请填写 AI 服务地址、API Key 和模型名".into());
+        self.ai_base_url =
+            endpoint(&self.ai_base_url, &self.ai_api_key, "chat/completions")?.into();
+        if self.ai_model.is_empty() {
+            return Err("请填写模型名".into());
         }
-        let mut url =
-            reqwest::Url::parse(&self.ai_base_url).map_err(|_| "请填写有效的 AI 服务地址")?;
-        if !matches!(url.scheme(), "http" | "https") {
-            return Err("AI 服务地址仅支持 HTTP 或 HTTPS".into());
-        }
-        let path = url.path().trim_end_matches('/');
-        url.set_path(&format!(
-            "{}/chat/completions",
-            path.trim_end_matches("/chat/completions")
-        ));
-        self.ai_base_url = url.into();
         Ok(self)
     }
 
     async fn completion(&self, body: Value) -> Result<Value, String> {
-        let response = reqwest::Client::new()
+        let request = reqwest::Client::new()
             .post(&self.ai_base_url)
-            .bearer_auth(&self.ai_api_key)
             .timeout(Duration::from_secs(90))
-            .json(&body)
-            .send()
-            .await
-            .map_err(|error| error.without_url().to_string())?;
-        let status = response.status();
-        let mut data = response
-            .json::<Value>()
-            .await
-            .map_err(|_| format!("AI 服务返回 HTTP {status}，未收到 JSON，请检查服务地址"))?;
-        if !status.is_success() || !data["error"].is_null() {
-            let detail = data["error"]["message"]
-                .as_str()
-                .unwrap_or("AI 请求失败")
-                .replace(&self.ai_api_key, "***");
-            return Err(format!(
-                "HTTP {status}：{}",
-                detail.chars().take(160).collect::<String>()
-            ));
-        }
+            .json(&body);
+        let mut data = ai_response(request, &self.ai_api_key).await?;
         data.pointer_mut("/choices/0/message")
             .filter(|reply| reply.is_object())
             .map(Value::take)

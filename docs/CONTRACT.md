@@ -111,9 +111,11 @@ Rust 结构体使用 `#[serde(rename_all = "camelCase")]`，命令名用 snake_c
 | 命令 | 参数 | 返回 | 行为 |
 | --- | --- | --- | --- |
 | classify_meme_with_ai | `{ id: string }` | Meme | 使用已保存配置单轮识别，必要时创建分类并移动，返回更新后的记录 |
+| list_ai_models | `{ aiBaseUrl: string, aiApiKey: string }` | string[] | GET 同一服务的 `/models`，按 `has_more` 和 `last_id` 翻页，返回排序去重的模型 ID，不筛选能力 |
 | test_ai_connection | `{ connection: AiConnection }` | `{ elapsedMs: number, message: string }` | 用表单值发送最小文本请求，不保存设置。请求失败时拒绝并返回含耗时的错误字符串 |
 
-- 两个命令都需要非空的 `aiBaseUrl`、`aiApiKey`、`aiModel`。服务地址可填到 `/v1` 或 `/v1/chat/completions`，允许末尾斜杠。连接测试仅验证文本接口、鉴权和模型名。
+- 获取模型使用表单中的服务地址和密钥，首次聚焦模型框时请求，可手动刷新或输入模型名。地址或密钥变化后清空候选，保留模型名。只在保存设置时写入所选模型。
+- 表情分类和连接测试需要非空的 `aiBaseUrl`、`aiApiKey`、`aiModel`。服务地址可填到 `/v1` 或 `/v1/chat/completions`，允许末尾斜杠。连接测试仅验证文本接口、鉴权和模型名。
 - 识别发送一张 JPEG 预览、现有分类名和 `aiPrompt`。静图最长边 768 px。GIF 按每帧停留时长采样，零延时按 100 ms 计。初始间隔 100 ms，超过 30 个时间间隔时将间隔加倍并重新筛选。保留有效首尾，跳过近空白及连续相同的采样画面。多帧按行拼成最长边 1536 px 以内的图片，提示词注明实际帧数、每行列数和阅读顺序。原文件不变。
 - 优先读取 `classify_meme` 的工具参数，也接受 `message.content` 中的 JSON 或 Markdown 代码块。端点需能接受含工具和图片的请求，拒绝工具参数时直接报错，不发第二轮。
 - 分类名移除 Windows 非法字符，空名和设备保留名归入「未分类」。同名不同内容按序加后缀，同名同内容保留两条记录并报告冲突。成功时合并中文标签和英文搜索词到 `keywords`，通过 `relPath` 派生 `category`，重建搜索串并发出 `meme:updated` 和 `meme:ai-updated`。

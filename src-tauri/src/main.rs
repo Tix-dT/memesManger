@@ -142,6 +142,7 @@ fn main() {
             quick::hide_quick_window,
             shortcuts::reload_global_shortcuts,
             ai::classify_meme_with_ai,
+            ai::list_ai_models,
             ai::test_ai_connection,
         ])
         .setup(|app| {

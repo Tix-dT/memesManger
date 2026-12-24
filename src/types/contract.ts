@@ -131,6 +131,7 @@ export interface Commands {
 
   // Step 6
   classify_meme_with_ai: Command<ById, Meme>
+  list_ai_models: Command<Pick<Settings, 'aiBaseUrl' | 'aiApiKey'>, string[]>
   test_ai_connection: Command<{ connection: AiConnection }, { elapsedMs: number; message: string }>
 }
 

@@ -1,5 +1,5 @@
-import { FolderOpenOutlined, SaveOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Card, Flex, Form, Input, InputNumber, Radio, Select, Switch } from 'antd'
+import { FolderOpenOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons'
+import { Alert, App, AutoComplete, Button, Card, Flex, Form, Input, InputNumber, Radio, Select, Switch } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { invoke, testAiConnection } from './api'
 import type { Settings } from './types/contract'
@@ -12,6 +12,12 @@ interface SettingsProps {
 export default function SettingsForm({ settings, showError }: SettingsProps) {
   const { message } = App.useApp()
   const [form] = Form.useForm<Settings>()
+  const aiBaseUrl = Form.useWatch('aiBaseUrl', form)
+  const aiApiKey = Form.useWatch('aiApiKey', form)
+  const canFetchModels = aiBaseUrl?.trim() && aiApiKey?.trim()
+  const [models, setModels] = useState<string[] | 'loading'>()
+  const [modelQuery, setModelQuery] = useState('')
+  const modelRequest = useRef(0)
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<{ type: 'success' | 'error'; text: string }>()
   const previous = useRef(settings)
@@ -23,6 +29,29 @@ export default function SettingsForm({ settings, showError }: SettingsProps) {
     }
     previous.current = settings
   }, [settings, form])
+
+  useEffect(() => {
+    modelRequest.current++
+    setModels(undefined)
+  }, [aiBaseUrl, aiApiKey])
+
+  function fetchModels(manual: boolean) {
+    const request = ++modelRequest.current
+    setModels('loading')
+    void invoke('list_ai_models', { aiBaseUrl, aiApiKey }).then(
+      ids => {
+        if (request !== modelRequest.current) return
+        setModels(ids)
+        if (!ids.length) void message.info('服务未返回可用模型，可手动输入模型名')
+        if (manual && ids.length) void message.success(`已获取 ${ids.length} 个模型`)
+      },
+      error => {
+        if (request !== modelRequest.current) return
+        setModels([])
+        showError(error)
+      },
+    )
+  }
 
   function testConnection() {
     setTesting(true)
@@ -97,11 +126,30 @@ export default function SettingsForm({ settings, showError }: SettingsProps) {
             { value: 'off', label: '仅保存不调用' },
           ]} />
         </Form.Item>
-        <Form.Item name="aiBaseUrl" label="Base URL"><Input placeholder="https://…/v1" /></Form.Item>
         <div className="setting-pair">
+          <Form.Item name="aiBaseUrl" label="Base URL"><Input placeholder="https://…/v1" /></Form.Item>
           <Form.Item name="aiApiKey" label="API Key"><Input.Password autoComplete="off" /></Form.Item>
-          <Form.Item name="aiModel" label="Model 名称"><Input /></Form.Item>
         </div>
+        <Form.Item label="模型" htmlFor="aiModel">
+          <Flex gap={10}>
+            <Form.Item name="aiModel" noStyle>
+              <AutoComplete placeholder="搜索或手动输入模型名" style={{ flex: 1, minWidth: 0 }}
+                onFocus={() => {
+                  if (!models && canFetchModels) fetchModels(false)
+                }}
+                notFoundContent={models === 'loading' ? '正在获取模型…' : null}
+                showSearch={{ onSearch: setModelQuery, filterOption: false }}
+                onBlur={() => setModelQuery('')} onSelect={() => setModelQuery('')}
+                options={Array.isArray(models) ? models
+                  .filter(id => id.toLowerCase().includes(modelQuery.toLowerCase()))
+                  .map(value => ({ value })) : []} />
+            </Form.Item>
+            <Button icon={<ReloadOutlined />} loading={models === 'loading'}
+              disabled={!canFetchModels} onClick={() => fetchModels(true)}>
+              {Array.isArray(models) ? '刷新模型' : '获取模型'}
+            </Button>
+          </Flex>
+        </Form.Item>
         <Form.Item name="aiPrompt" label="自定义分类提示词"><Input.TextArea rows={3} /></Form.Item>
         <Flex gap={12} align="center">
           <Button loading={testing} onClick={testConnection}>测试连接</Button>
